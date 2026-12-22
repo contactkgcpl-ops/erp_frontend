@@ -61,9 +61,23 @@ export const LoginPage: React.FC = () => {
   const { login, user } = useAuth();
   const navigate = useNavigate();
 
+  const getLandingPath = (targetUser?: { roles?: string[]; permissions?: string[] } | null): string => {
+    if (!targetUser) return '/';
+    const roles = targetUser.roles || [];
+    const perms = targetUser.permissions || [];
+    const canView = (mod: string) =>
+      roles.includes('SUPER_ADMIN') ||
+      perms.includes('*') ||
+      perms.includes(`${mod}:VIEW`) ||
+      perms.includes(`${mod}:*`);
+    if (canView('DASHBOARD')) return '/';
+    if (canView('CRM')) return '/leads';
+    return '/tasks';
+  };
+
   useEffect(() => {
     if (user) {
-      navigate('/', { replace: true });
+      navigate(getLandingPath(user), { replace: true });
       return;
     }
 
@@ -188,7 +202,12 @@ export const LoginPage: React.FC = () => {
         password: adminForm.password
       });
       if (res.data?.success) {
-        login(res.data.data.accessToken, res.data.data.user);
+        const d = res.data.data;
+        login(d.accessToken, d.user, {
+          refreshToken: d.refreshToken,
+          sessionId: d.sessionId,
+          loginAt: d.loginAt
+        });
         navigate('/', { replace: true });
       }
     } catch (err: any) {
@@ -209,8 +228,13 @@ export const LoginPage: React.FC = () => {
         password
       });
       if (res.data.success) {
-        login(res.data.data.accessToken, res.data.data.user);
-        navigate('/', { replace: true });
+        const d = res.data.data;
+        login(d.accessToken, d.user, {
+          refreshToken: d.refreshToken,
+          sessionId: d.sessionId,
+          loginAt: d.loginAt
+        });
+        navigate(getLandingPath(d.user), { replace: true });
       }
     } catch (err: any) {
       setError(

@@ -37,7 +37,11 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status }) => {
       case 'MATERIAL_PENDING':
       case 'CONTACTED':
       case 'NEW':
+      case 'ON_HOLD':
         return 'bg-amber-50 text-amber-700 border-amber-200 ring-amber-600/20';
+
+      case 'TODO':
+        return 'bg-slate-100 text-slate-700 border-slate-300 ring-slate-600/20';
 
       case 'CANCELLED':
       case 'REJECTED':
