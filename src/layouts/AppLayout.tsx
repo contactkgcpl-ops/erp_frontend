@@ -17,7 +17,9 @@ import {
   ShoppingCart,
   PackageCheck,
   Receipt,
-  KeyRound
+  KeyRound,
+  CheckSquare,
+  CalendarClock
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
@@ -28,11 +30,11 @@ interface NavItem {
   name: string;
   path: string;
   icon: any;
-  permissionModule: string;
+  permissionModule?: string;
 }
 
 export const AppLayout: React.FC = () => {
-  const { user, logout, hasPermission } = useAuth();
+  const { user, logout, isLoggingOut, loginAt, hasPermission } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -71,6 +73,8 @@ export const AppLayout: React.FC = () => {
   const allNavItems: NavItem[] = [
     { name: 'Dashboard', path: '/', icon: LayoutDashboard, permissionModule: 'DASHBOARD' },
     { name: 'Leads', path: '/leads', icon: Users, permissionModule: 'CRM' },
+    { name: 'Tasks', path: '/tasks', icon: CheckSquare },
+    { name: 'Login & Sessions', path: '/sessions', icon: CalendarClock },
     { name: 'Products', path: '/products', icon: Boxes, permissionModule: 'INVENTORY' },
     { name: 'Order', path: '/orders', icon: ShoppingBag, permissionModule: 'ORDERS' },
     { name: 'Purchase / Procurement', path: '/purchase', icon: ShoppingCart, permissionModule: 'PURCHASE' },
@@ -79,7 +83,9 @@ export const AppLayout: React.FC = () => {
     { name: 'System Settings', path: '/settings', icon: Settings, permissionModule: 'SETTINGS' }
   ];
 
-  const navItems = allNavItems.filter((item) => hasPermission(item.permissionModule, 'VIEW'));
+  const navItems = allNavItems.filter(
+    (item) => !item.permissionModule || hasPermission(item.permissionModule, 'VIEW')
+  );
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -121,6 +127,8 @@ export const AppLayout: React.FC = () => {
     if (path.startsWith('/purchase') || path.startsWith('/vendors') || path.startsWith('/suppliers')) return 'Purchase / Procurement';
     if (path.startsWith('/orders')) return 'Order';
     if (path.startsWith('/products')) return 'Products';
+    if (path.startsWith('/tasks')) return 'Tasks';
+    if (path.startsWith('/sessions')) return 'Login & Sessions';
     if (path.startsWith('/crm') || path.startsWith('/leads')) return 'Leads';
     if (path.startsWith('/settings')) return 'System Settings';
     return 'Dashboard';
@@ -341,12 +349,32 @@ export const AppLayout: React.FC = () => {
                     onClick={() => setProfileDropdownOpen(false)}
                   />
                   <div className="absolute right-0 mt-2 w-52 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-40">
-                    <div className="px-4 py-2 border-b border-slate-100">
+                    <div className="px-4 py-2 border-b border-slate-100 space-y-0.5">
                       <p className="text-xs font-bold text-slate-900">
                         {user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : 'User'}
                       </p>
                       <p className="text-[11px] text-slate-500 truncate">{user?.email}</p>
+                      {user?.parentUser && (
+                        <p className="text-[10px] text-slate-400 truncate">
+                          Reports to: {user.parentUser.firstName} {user.parentUser.lastName || ''}
+                        </p>
+                      )}
+                      {loginAt && (
+                        <p className="text-[10px] text-emerald-600 font-medium">
+                          Online since {new Date(loginAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}
+                        </p>
+                      )}
                     </div>
+                    <button
+                      onClick={() => {
+                        setProfileDropdownOpen(false);
+                        navigate('/sessions/my-history');
+                      }}
+                      className="w-full flex items-center px-4 py-2 text-xs text-slate-700 hover:bg-slate-50"
+                    >
+                      <CalendarClock className="w-3.5 h-3.5 mr-2 text-slate-400" />
+                      My Login History
+                    </button>
                     <button
                       onClick={() => {
                         setProfileDropdownOpen(false);
@@ -371,14 +399,15 @@ export const AppLayout: React.FC = () => {
                       </button>
                     )}
                     <button
+                      disabled={isLoggingOut}
                       onClick={() => {
                         setProfileDropdownOpen(false);
                         logout();
                       }}
-                      className="w-full flex items-center px-4 py-2 text-xs text-rose-600 hover:bg-rose-50"
+                      className="w-full flex items-center px-4 py-2 text-xs text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                     >
                       <LogOut className="w-3.5 h-3.5 mr-2 text-rose-500" />
-                      Sign Out
+                      {isLoggingOut ? 'Signing Out...' : 'Sign Out'}
                     </button>
                   </div>
                 </>

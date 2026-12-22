@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, X, Users, Package, ShoppingCart, FileText, Target, Loader2 } from 'lucide-react';
+import { Search, X, Users, Package, ShoppingCart, FileText, Target, CheckSquare, Loader2 } from 'lucide-react';
 import { api } from '../../services/api';
 
 interface GlobalSearchModalProps {
@@ -13,6 +13,18 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ isOpen, on
   const [results, setResults] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -57,12 +69,20 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ isOpen, on
       case 'Sales Order': return <ShoppingCart className="w-4 h-4 text-purple-500" />;
       case 'Invoice': return <FileText className="w-4 h-4 text-amber-500" />;
       case 'Lead': return <Target className="w-4 h-4 text-rose-500" />;
+      case 'Task':
+      case 'Tasks':
+      case 'task': return <CheckSquare className="w-4 h-4 text-indigo-500" />;
       default: return <Search className="w-4 h-4 text-slate-400" />;
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-slate-900/60 backdrop-blur-sm p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-slate-900/60 backdrop-blur-sm p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="w-full max-w-2xl bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden">
         {/* Search Bar */}
         <div className="relative flex items-center border-b border-slate-100 px-4 py-3">
@@ -71,7 +91,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ isOpen, on
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search across customers, items, orders, leads, invoices... (Press ESC to exit)"
+            placeholder="Search across customers, items, orders, leads, invoices, tasks... (Press ESC to exit)"
             className="w-full text-base focus:outline-none text-slate-800 placeholder-slate-400"
             autoFocus
           />
@@ -92,15 +112,19 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ isOpen, on
             </div>
           )}
 
-          {results && Object.keys(results).length === 0 && !loading && (
-            <div className="py-8 text-center text-sm text-slate-500">
-              No matching records found for "{query}".
-            </div>
-          )}
+          {results &&
+            ['customers', 'items', 'salesOrders', 'invoices', 'leads', 'tasks'].every(
+              (cat) => !Array.isArray(results[cat]) || results[cat].length === 0
+            ) &&
+            !loading && (
+              <div className="py-8 text-center text-sm text-slate-500">
+                No matching records found for "{query}".
+              </div>
+            )}
 
           {results && (
             <>
-              {['customers', 'items', 'salesOrders', 'invoices', 'leads'].map((category) => {
+              {['customers', 'items', 'salesOrders', 'invoices', 'leads', 'tasks'].map((category) => {
                 const list = results[category] || [];
                 if (list.length === 0) return null;
 
@@ -109,26 +133,34 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ isOpen, on
                     <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 px-2">
                       {category.replace(/([A-Z])/g, ' $1')} ({list.length})
                     </p>
-                    {list.map((item: any, idx: number) => (
+                    {list.map((item: any, idx: number) => {
+                      const targetLink =
+                        item.link ||
+                        (category === 'tasks' && item.id ? `/tasks/${item.id}` : '/');
+                      const typeLabel = item.type || (category === 'tasks' ? 'Task' : category);
+                      return (
                       <div
-                        key={idx}
-                        onClick={() => handleSelect(item.link)}
+                        key={item.id || idx}
+                        onClick={() => handleSelect(targetLink)}
                         className="flex items-center justify-between p-2.5 rounded-lg hover:bg-slate-50 cursor-pointer border border-transparent hover:border-slate-200 transition-colors"
                       >
                         <div className="flex items-center space-x-3">
                           <div className="p-2 bg-slate-100 rounded-lg">
-                            {getIcon(item.type)}
+                            {getIcon(typeLabel)}
                           </div>
                           <div>
-                            <div className="text-sm font-medium text-slate-800">{item.title}</div>
+                            <div className="text-sm font-medium text-slate-800">
+                              {item.title || item.taskNumber || 'Untitled'}
+                            </div>
                             <div className="text-xs text-slate-500">{item.subtitle}</div>
                           </div>
                         </div>
                         <span className="text-xs font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded">
-                          {item.type}
+                          {typeLabel}
                         </span>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 );
               })}

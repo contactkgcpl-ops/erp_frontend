@@ -11,6 +11,8 @@ import { ProductsPage } from './pages/ProductsPage';
 import { PurchasePage } from './pages/PurchasePage';
 import { InventoryPage } from './pages/InventoryPage';
 import { ExpensesPage } from './pages/ExpensesPage';
+import { TasksPage } from './pages/TasksPage';
+import { SessionsPage } from './pages/SessionsPage';
 import { OrdersPage } from './modules/orders/OrdersPage';
 import { OrderDetailPage } from './modules/orders/OrderDetailPage';
 import { OrderAnalyticsPage } from './modules/orders/OrderAnalyticsPage';
@@ -62,6 +64,13 @@ const PermissionRoute: React.FC<{ module: string; action?: string; children: Rea
   return <>{children}</>;
 };
 
+const HomeRedirectRoute: React.FC = () => {
+  const { hasPermission } = useAuth();
+  if (hasPermission('DASHBOARD', 'VIEW')) return <DashboardPage />;
+  if (hasPermission('CRM', 'VIEW')) return <Navigate to="/leads" replace />;
+  return <Navigate to="/tasks" replace />;
+};
+
 export const App: React.FC = () => {
   return (
     <QueryClientProvider client={queryClient}>
@@ -78,7 +87,7 @@ export const App: React.FC = () => {
                 </ProtectedRoute>
               }
             >
-              <Route index element={<PermissionRoute module="DASHBOARD"><DashboardPage /></PermissionRoute>} />
+              <Route index element={<HomeRedirectRoute />} />
               <Route path="crm" element={<Navigate to="/leads" replace />} />
               <Route path="crm/leads" element={<Navigate to="/leads" replace />} />
               <Route path="crm/follow-ups" element={<Navigate to="/leads/follow-ups" replace />} />
@@ -86,6 +95,16 @@ export const App: React.FC = () => {
               <Route path="leads" element={<PermissionRoute module="CRM"><CRMPage /></PermissionRoute>} />
               <Route path="leads/follow-ups" element={<PermissionRoute module="CRM"><CRMPage /></PermissionRoute>} />
               <Route path="leads/:id" element={<PermissionRoute module="CRM"><CRMPage /></PermissionRoute>} />
+              <Route path="tasks" element={<TasksPage />} />
+              <Route path="tasks/my-tasks" element={<TasksPage />} />
+              <Route path="tasks/team-tasks" element={<TasksPage />} />
+              <Route path="tasks/:id" element={<TasksPage />} />
+              <Route path="sessions" element={<SessionsPage />} />
+              <Route path="sessions/calendar" element={<SessionsPage />} />
+              <Route path="sessions/logs" element={<SessionsPage />} />
+              <Route path="sessions/my-history" element={<SessionsPage />} />
+              <Route path="sessions/live" element={<SessionsPage />} />
+              <Route path="sessions/hierarchy" element={<SessionsPage />} />
               <Route path="products" element={<PermissionRoute module="INVENTORY"><ProductsPage /></PermissionRoute>} />
               <Route path="products/new" element={<PermissionRoute module="INVENTORY" action="CREATE"><ProductsPage /></PermissionRoute>} />
               <Route path="products/categories" element={<PermissionRoute module="INVENTORY"><ProductsPage activeSection="categories" /></PermissionRoute>} />

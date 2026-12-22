@@ -9,9 +9,21 @@ export const api = axios.create({
   }
 });
 
+export const AUTH_STORAGE_KEYS = {
+  token: 'erp_token',
+  refreshToken: 'erp_refresh_token',
+  sessionId: 'erp_session_id',
+  loginAt: 'erp_login_at',
+  user: 'erp_user'
+} as const;
+
+export function clearAuthStorage() {
+  Object.values(AUTH_STORAGE_KEYS).forEach((key) => localStorage.removeItem(key));
+}
+
 // Request interceptor to attach JWT token
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('erp_token');
+  const token = localStorage.getItem(AUTH_STORAGE_KEYS.token);
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -22,9 +34,11 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem('erp_token');
-      localStorage.removeItem('erp_user');
+    const requestUrl = String(error.config?.url || '');
+    const isAuthEntry =
+      requestUrl.includes('/auth/login') || requestUrl.includes('/auth/logout');
+    if (error.response?.status === 401 && !isAuthEntry) {
+      clearAuthStorage();
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';
       }
