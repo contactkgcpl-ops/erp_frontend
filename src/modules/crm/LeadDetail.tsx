@@ -27,7 +27,6 @@ import {
   ChevronRight,
   Loader2,
   Users,
-  Package,
   Layers
 } from 'lucide-react';
 import { api } from '../../services/api';
@@ -37,6 +36,7 @@ import { EditLeadModal } from './EditLeadModal';
 import { UpdateStatusModal } from './UpdateStatusModal';
 import { ScheduleFollowUpModal } from './ScheduleFollowUpModal';
 import { CreateOrderModal } from '../orders/CreateOrderModal';
+import { LeadQuotationsPITab } from './LeadQuotationsPITab';
 
 interface LeadDetailProps {
   leadId: string;
@@ -51,7 +51,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({
 }) => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'overview' | 'timeline' | 'followups'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'quotations' | 'timeline' | 'followups'>('overview');
 
   // Modals state
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -278,6 +278,22 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({
         </button>
 
         <button
+          onClick={() => setActiveTab('quotations')}
+          className={`pb-3 border-b-2 transition-colors ${
+            activeTab === 'quotations'
+              ? 'border-blue-600 text-blue-600'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          Quotations, PO & PI
+          {(lead._count?.quotations ?? 0) > 0 && (
+            <span className="ml-1.5 px-1.5 py-0.5 text-[10px] rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+              {lead._count?.quotations}
+            </span>
+          )}
+        </button>
+
+        <button
           onClick={() => setActiveTab('timeline')}
           className={`pb-3 border-b-2 transition-colors flex items-center space-x-1.5 ${
             activeTab === 'timeline'
@@ -307,119 +323,23 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({
       </div>
 
       {/* 4. TAB CONTENTS */}
+      {activeTab === 'quotations' && (
+        <LeadQuotationsPITab lead={lead} onRefreshLead={refetch} />
+      )}
       {activeTab === 'overview' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left Column: Commercial & Requirement Details */}
+          {/* Left Column: Requirement Details */}
           <div className="lg:col-span-2 space-y-6">
-            {/* Scope Box & Linked Products */}
+            {/* Scope Box */}
             <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
               <div className="pb-2 border-b border-slate-100 flex items-center justify-between">
                 <div className="flex items-center space-x-2">
-                  <Package className="w-4 h-4 text-blue-600" />
+                  <FileText className="w-4 h-4 text-blue-600" />
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                    Interested Finished Products & Requirements
+                    Requirement & Scope
                   </h3>
                 </div>
-                <span className="text-xs text-slate-500 font-medium">
-                  {lead.products?.length || 0} product(s) linked
-                </span>
               </div>
-
-              {/* Linked Products Cards */}
-              {lead.products && lead.products.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {lead.products.map((lp, idx) => {
-                    const prod = lp.product;
-                    const hasActiveRecipe = prod.recipes && prod.recipes.length > 0;
-                    const lineUnit = lp.unit || lp.variant?.packUnit || prod.baseUnit;
-                    const lineQty = Number(lp.quantity || 1);
-                    const equivWeight = lp.variant?.packWeight
-                      ? lineQty * Number(lp.variant.packWeight)
-                      : null;
-                    return (
-                      <div
-                        key={lp.id || `${prod.id}-${lp.variantId || idx}`}
-                        onClick={() => navigate(`/products/${prod.id}`)}
-                        className="p-3.5 rounded-xl border border-blue-100 bg-blue-50/40 hover:bg-blue-50 hover:border-blue-300 transition-all cursor-pointer group flex flex-col justify-between"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between">
-                            <span className="font-mono text-[10px] font-bold text-blue-700 bg-white px-2 py-0.5 rounded border border-blue-200">
-                              {prod.productCode}
-                            </span>
-                            <span
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                hasActiveRecipe
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : 'bg-amber-100 text-amber-800'
-                              }`}
-                            >
-                              {hasActiveRecipe ? 'Recipe Configured' : 'No Recipe'}
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                            <h4 className="text-xs font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
-                              {prod.productName}
-                            </h4>
-                            {prod.brand && (
-                              <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 rounded">
-                                {prod.brand}
-                              </span>
-                            )}
-                            {lp.variant?.packLabel && (
-                              <span className="px-1.5 py-0.5 text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded">
-                                {lp.variant.packLabel}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-slate-500 mt-0.5">
-                            Category: {prod.category} • Base Unit: {prod.baseUnit}
-                          </p>
-
-                          {/* Pricing & Quantity Scope */}
-                          <div className="mt-2.5 pt-2 border-t border-blue-100/70 grid grid-cols-3 gap-2 text-[11px] font-mono bg-white/70 p-1.5 rounded-none border border-blue-100">
-                            <div>
-                              <span className="text-[9px] text-slate-400 block font-sans uppercase font-bold">Qty</span>
-                              <span className="font-bold text-slate-800">{lineQty} {lineUnit}</span>
-                              {equivWeight !== null && (
-                                <span className="text-[9px] text-indigo-700 block">
-                                  ({equivWeight.toFixed(3)} {prod.baseUnit})
-                                </span>
-                              )}
-                            </div>
-                            <div>
-                              <span className="text-[9px] text-slate-400 block font-sans uppercase font-bold">Price</span>
-                              <span className="font-bold text-slate-800">{Number(lp.unitPrice) > 0 ? `₹${Number(lp.unitPrice).toLocaleString()}` : (Number(prod.sellingPrice) > 0 ? `₹${Number(prod.sellingPrice).toLocaleString()}` : '-')}</span>
-                            </div>
-                            <div className="text-right">
-                              <span className="text-[9px] text-slate-400 block font-sans uppercase font-bold">Line Total</span>
-                              <span className="font-bold text-blue-700">{Number(lp.totalAmount) > 0 ? `₹${Number(lp.totalAmount).toLocaleString()}` : '-'}</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="mt-3 pt-2 border-t border-blue-100/70 flex items-center justify-between text-[11px] font-semibold text-blue-600 group-hover:text-blue-700">
-                          <span className="inline-flex items-center space-x-1">
-                            <Layers className="w-3.5 h-3.5" />
-                            <span>View Recipe Formulation</span>
-                          </span>
-                          <ExternalLink className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 text-xs text-slate-600 flex items-center justify-between">
-                  <span>General Requirement: <strong className="text-slate-800">{lead.interestedIn || 'General Inquiry'}</strong></span>
-                  <button
-                    onClick={() => setEditModalOpen(true)}
-                    className="text-blue-600 hover:underline font-semibold text-xs"
-                  >
-                    + Link Products
-                  </button>
-                </div>
-              )}
 
               {/* Requirement Details */}
               <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 text-xs text-slate-800 leading-relaxed">
@@ -427,22 +347,8 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({
                 {lead.requirementDetails || 'No technical specifications documented yet.'}
               </div>
 
-              {/* Commercial Metrics Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                <div className="p-3 bg-blue-50/50 rounded-xl border border-blue-100">
-                  <span className="text-[10px] font-semibold text-slate-500 uppercase">Expected Order Value</span>
-                  <p className="text-base font-bold text-blue-900 font-mono mt-0.5">
-                    ₹{Number(lead.expectedOrderValue || 0).toLocaleString('en-IN')}
-                  </p>
-                </div>
-
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <span className="text-[10px] font-semibold text-slate-500 uppercase">Estimated Budget</span>
-                  <p className="text-base font-bold text-slate-900 font-mono mt-0.5">
-                    ₹{Number(lead.estimatedBudget || 0).toLocaleString('en-IN')}
-                  </p>
-                </div>
-
+              {/* Closing Date */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
                   <span className="text-[10px] font-semibold text-slate-500 uppercase">Expected Closing Date</span>
                   <p className="text-xs font-bold text-slate-900 mt-1">
@@ -532,15 +438,30 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({
                   </span>
                 </div>
 
-                <div>
-                  <span className="text-slate-400 text-[11px] block">Assigned Representative</span>
-                  <div className="flex items-center space-x-2 mt-0.5">
-                    <User className="w-3.5 h-3.5 text-slate-400" />
-                    <span className="font-semibold text-slate-800">
-                      {lead.assignedTo
-                        ? `${lead.assignedTo.firstName} ${lead.assignedTo.lastName}`
-                        : 'Unassigned'}
-                    </span>
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <span className="text-slate-400 text-[11px] block">Assigned By</span>
+                    <div className="flex items-center space-x-1.5 mt-0.5">
+                      <User className="w-3.5 h-3.5 text-slate-400" />
+                      <span className="font-semibold text-slate-800">
+                        {lead.assignedBy
+                          ? `${lead.assignedBy.firstName} ${lead.assignedBy.lastName}`
+                          : lead.createdBy
+                          ? `${lead.createdBy.firstName} ${lead.createdBy.lastName}`
+                          : '-'}
+                      </span>
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 text-[11px] block">Assigned To</span>
+                    <div className="flex items-center space-x-1.5 mt-0.5">
+                      <User className="w-3.5 h-3.5 text-blue-500" />
+                      <span className="font-semibold text-slate-800">
+                        {lead.assignedTo
+                          ? `${lead.assignedTo.firstName} ${lead.assignedTo.lastName}`
+                          : 'Unassigned'}
+                      </span>
+                    </div>
                   </div>
                 </div>
 

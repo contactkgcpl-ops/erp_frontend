@@ -7,7 +7,7 @@ import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { CRMPage } from './pages/CRMPage';
 import { SettingsPage } from './pages/SettingsPage';
-import { ProductsPage } from './pages/ProductsPage';
+import { UsersRolesPage } from './pages/UsersRolesPage';
 import { PurchasePage } from './pages/PurchasePage';
 import { InventoryPage } from './pages/InventoryPage';
 import { ExpensesPage } from './pages/ExpensesPage';
@@ -16,6 +16,7 @@ import { SessionsPage } from './pages/SessionsPage';
 import { OrdersPage } from './modules/orders/OrdersPage';
 import { OrderDetailPage } from './modules/orders/OrderDetailPage';
 import { OrderAnalyticsPage } from './modules/orders/OrderAnalyticsPage';
+import { PublicQuotationConfirmPage } from './pages/PublicQuotationConfirmPage';
 import { Loader2 } from 'lucide-react';
 
 const queryClient = new QueryClient({
@@ -78,6 +79,7 @@ export const App: React.FC = () => {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/quotation-confirm/:token" element={<PublicQuotationConfirmPage />} />
 
             <Route
               path="/"
@@ -105,15 +107,6 @@ export const App: React.FC = () => {
               <Route path="sessions/my-history" element={<SessionsPage />} />
               <Route path="sessions/live" element={<SessionsPage />} />
               <Route path="sessions/hierarchy" element={<SessionsPage />} />
-              <Route path="products" element={<PermissionRoute module="INVENTORY"><ProductsPage /></PermissionRoute>} />
-              <Route path="products/new" element={<PermissionRoute module="INVENTORY" action="CREATE"><ProductsPage /></PermissionRoute>} />
-              <Route path="products/categories" element={<PermissionRoute module="INVENTORY"><ProductsPage activeSection="categories" /></PermissionRoute>} />
-              <Route path="products/units" element={<PermissionRoute module="INVENTORY"><ProductsPage activeSection="units" /></PermissionRoute>} />
-              <Route path="products/brands" element={<PermissionRoute module="INVENTORY"><ProductsPage activeSection="brands" /></PermissionRoute>} />
-              <Route path="products/skus" element={<PermissionRoute module="INVENTORY"><ProductsPage activeSection="skus" /></PermissionRoute>} />
-              <Route path="products/pricing" element={<PermissionRoute module="INVENTORY"><ProductsPage activeSection="pricing" /></PermissionRoute>} />
-              <Route path="products/recipes" element={<PermissionRoute module="INVENTORY"><ProductsPage activeSection="recipes" /></PermissionRoute>} />
-              <Route path="products/:id" element={<PermissionRoute module="INVENTORY"><ProductsPage /></PermissionRoute>} />
               <Route path="orders" element={<PermissionRoute module="ORDERS"><OrdersPage /></PermissionRoute>} />
               <Route path="orders/analytics" element={<PermissionRoute module="ORDERS"><OrderAnalyticsPage /></PermissionRoute>} />
               <Route path="orders/dashboard" element={<PermissionRoute module="ORDERS"><OrderAnalyticsPage /></PermissionRoute>} />
@@ -126,6 +119,10 @@ export const App: React.FC = () => {
               <Route path="inventory" element={<PermissionRoute module="INVENTORY"><InventoryPage /></PermissionRoute>} />
               <Route path="inventory/:tab" element={<PermissionRoute module="INVENTORY"><InventoryPage /></PermissionRoute>} />
               <Route path="expenses" element={<PermissionRoute module="FINANCE"><ExpensesPage /></PermissionRoute>} />
+              <Route path="users-roles" element={<PermissionRoute module="SETTINGS"><UsersRolesPage /></PermissionRoute>} />
+              <Route path="users-roles/roles" element={<PermissionRoute module="SETTINGS"><UsersRolesPage /></PermissionRoute>} />
+              <Route path="users-roles/users" element={<PermissionRoute module="SETTINGS"><UsersRolesPage /></PermissionRoute>} />
+              <Route path="users-roles/hierarchy" element={<PermissionRoute module="SETTINGS"><UsersRolesPage /></PermissionRoute>} />
               <Route path="settings" element={<PermissionRoute module="SETTINGS"><SettingsPage /></PermissionRoute>} />
             </Route>
 

@@ -447,8 +447,8 @@ export const DashboardPage: React.FC = () => {
               </h3>
               <p className="text-[11px] text-slate-400">Contribution margin by product</p>
             </div>
-            <Link to="/products" className="text-blue-600 hover:underline text-[11px] font-semibold flex items-center">
-              <span>Catalog</span>
+            <Link to="/inventory" className="text-blue-600 hover:underline text-[11px] font-semibold flex items-center">
+              <span>Inventory</span>
               <ExternalLink className="w-3 h-3 ml-1" />
             </Link>
           </div>

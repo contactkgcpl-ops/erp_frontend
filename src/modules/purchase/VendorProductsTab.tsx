@@ -27,7 +27,6 @@ export const VendorProductsTab: React.FC = () => {
   const [formData, setFormData] = useState({
     supplierId: '',
     itemId: '',
-    productId: '',
     productName: '',
     productCode: '',
     vendorProductCode: '',
@@ -64,11 +63,6 @@ export const VendorProductsTab: React.FC = () => {
     queryFn: async () => (await api.get('/purchase/vendors')).data.data
   });
 
-  const { data: items = [] } = useQuery({
-    queryKey: ['itemsListSimple'],
-    queryFn: async () => (await api.get('/inventory/items')).data.data
-  });
-
   // Mutations
   const addProductMutation = useMutation({
     mutationFn: async (data: any) => {
@@ -101,20 +95,6 @@ export const VendorProductsTab: React.FC = () => {
       alert('Vendor product mapping deactivated. Historical POs preserved.');
     }
   });
-
-  const handleItemSelect = (itemId: string) => {
-    const selected = items.find((i: any) => i.id === itemId);
-    if (selected) {
-      setFormData({
-        ...formData,
-        itemId: selected.id,
-        productName: selected.name,
-        productCode: selected.itemCode,
-        purchaseUnit: selected.unit || 'KG',
-        purchasePrice: Number(selected.purchasePrice || selected.standardCost || 0)
-      });
-    }
-  };
 
   return (
     <div className="space-y-4">
@@ -267,19 +247,28 @@ export const VendorProductsTab: React.FC = () => {
                 </select>
               </div>
 
-              <div>
-                <label className="block text-slate-700 font-semibold mb-1">Select Item from Catalog *</label>
-                <select
-                  required
-                  value={formData.itemId}
-                  onChange={(e) => handleItemSelect(e.target.value)}
-                  className="w-full p-2 border border-slate-300 bg-white font-medium"
-                >
-                  <option value="">-- Choose Material / SKU from Central Master --</option>
-                  {items.map((i: any) => (
-                    <option key={i.id} value={i.id}>{i.name} ({i.itemCode})</option>
-                  ))}
-                </select>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-700 font-semibold mb-1">Product / Material Name *</label>
+                  <input
+                    required
+                    type="text"
+                    placeholder="e.g. Turmeric Powder / Pouch"
+                    value={formData.productName}
+                    onChange={(e) => setFormData({ ...formData, productName: e.target.value })}
+                    className="w-full p-2 border border-slate-300 bg-white font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 font-semibold mb-1">Product Code / SKU</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. RM-001"
+                    value={formData.productCode}
+                    onChange={(e) => setFormData({ ...formData, productCode: e.target.value })}
+                    className="w-full p-2 border border-slate-300 font-mono bg-white"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

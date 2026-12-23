@@ -129,9 +129,15 @@ export const LeadsListing: React.FC<LeadsListingProps> = ({
   const handleExportExcel = async () => {
     try {
       const params = new URLSearchParams();
+      params.append('viewTab', viewTab);
+      if (search.trim()) params.append('search', search.trim());
       if (statusFilter !== 'ALL') params.append('status', statusFilter);
       if (sourceFilter !== 'ALL') params.append('source', sourceFilter);
       if (assignedFilter !== 'ALL') params.append('assignedToId', assignedFilter);
+      if (startDate) params.append('startDate', startDate);
+      if (endDate) params.append('endDate', endDate);
+      params.append('sortBy', sortBy);
+      params.append('sortOrder', sortOrder);
 
       const response = await api.get(`/crm/leads/export/excel?${params.toString()}`, {
         responseType: 'blob'
@@ -143,7 +149,7 @@ export const LeadsListing: React.FC<LeadsListingProps> = ({
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `leads_export_${new Date().toISOString().split('T')[0]}.xlsx`);
+      link.setAttribute('download', `leads_${viewTab}_${new Date().toISOString().split('T')[0]}.xlsx`);
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -360,12 +366,12 @@ export const LeadsListing: React.FC<LeadsListingProps> = ({
         </button>
       </div>
 
-      {/* 2. ACTIONS & FILTERS BAR */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          {/* Search Input */}
-          <div className="relative flex-1 max-w-xl">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+      {/* 2. SINGLE-ROW COMPACT ACTIONS & FILTERS BAR */}
+      <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-xs flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+          {/* Compact Search Input */}
+          <div className="relative w-44 sm:w-52 shrink-0">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={search}
@@ -373,106 +379,78 @@ export const LeadsListing: React.FC<LeadsListingProps> = ({
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search by company, contact person, mobile, email, lead ID..."
-              className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:bg-white transition-all"
+              placeholder="Search company, mobile, ID..."
+              className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:bg-white transition-all"
             />
           </div>
 
-          {/* Quick Buttons */}
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={handleExportExcel}
-              className="inline-flex items-center space-x-1.5 px-3 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl transition-colors"
-            >
-              <Download className="w-3.5 h-3.5 text-slate-500" />
-              <span>Export Excel</span>
-            </button>
-
-            <button
-              onClick={() => setAddModalOpen(true)}
-              className="inline-flex items-center space-x-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-sm shadow-blue-600/30 transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add Lead</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Filter Row */}
-        <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2 text-xs">
           {/* Status Filter */}
-          <div className="flex items-center space-x-1.5">
-            <span className="text-slate-400 text-[11px] font-medium">Status:</span>
-            <select
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                setPage(1);
-              }}
-              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-medium"
-            >
-              <option value="ALL">All Statuses</option>
-              <option value="NEW">New</option>
-              <option value="CONTACTED">Contacted</option>
-              <option value="ONGOING">Ongoing</option>
-              <option value="QUALIFIED">Qualified</option>
-              <option value="PROPOSAL_SENT">Proposal Sent</option>
-              <option value="NEGOTIATION">Negotiation</option>
-              <option value="CONVERTED">Converted</option>
-              <option value="LOST">Lost</option>
-              <option value="ON_HOLD">On Hold</option>
-            </select>
-          </div>
+          <select
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
+            aria-label="Filter by status"
+            className="px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-medium text-xs"
+          >
+            <option value="ALL">All Statuses</option>
+            <option value="NEW">New</option>
+            <option value="CONTACTED">Contacted</option>
+            <option value="ONGOING">Ongoing</option>
+            <option value="QUALIFIED">Qualified</option>
+            <option value="PROPOSAL_SENT">Proposal Sent</option>
+            <option value="NEGOTIATION">Negotiation</option>
+            <option value="CONVERTED">Converted</option>
+            <option value="LOST">Lost</option>
+            <option value="ON_HOLD">On Hold</option>
+          </select>
 
           {/* Source Filter */}
-          <div className="flex items-center space-x-1.5">
-            <span className="text-slate-400 text-[11px] font-medium">Source:</span>
-            <select
-              value={sourceFilter}
-              onChange={(e) => {
-                setSourceFilter(e.target.value);
-                setPage(1);
-              }}
-              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-medium"
-            >
-              <option value="ALL">All Sources</option>
-              <option value="WEBSITE">Website</option>
-              <option value="WHATSAPP">WhatsApp</option>
-              <option value="INSTAGRAM">Instagram</option>
-              <option value="FACEBOOK">Facebook</option>
-              <option value="LINKEDIN">LinkedIn</option>
-              <option value="INDIAMART">IndiaMART</option>
-              <option value="TRADEINDIA">TradeIndia</option>
-              <option value="REFERRAL">Referral</option>
-              <option value="EXHIBITION">Exhibition</option>
-              <option value="COLD_CALLING">Cold Calling</option>
-              <option value="OTHER">Other</option>
-            </select>
-          </div>
+          <select
+            value={sourceFilter}
+            onChange={(e) => {
+              setSourceFilter(e.target.value);
+              setPage(1);
+            }}
+            aria-label="Filter by source"
+            className="px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-medium text-xs"
+          >
+            <option value="ALL">All Sources</option>
+            <option value="WEBSITE">Website</option>
+            <option value="WHATSAPP">WhatsApp</option>
+            <option value="INSTAGRAM">Instagram</option>
+            <option value="FACEBOOK">Facebook</option>
+            <option value="LINKEDIN">LinkedIn</option>
+            <option value="INDIAMART">IndiaMART</option>
+            <option value="TRADEINDIA">TradeIndia</option>
+            <option value="REFERRAL">Referral</option>
+            <option value="EXHIBITION">Exhibition</option>
+            <option value="COLD_CALLING">Cold Calling</option>
+            <option value="OTHER">Other</option>
+          </select>
 
           {/* Assigned Employee */}
-          <div className="flex items-center space-x-1.5">
-            <span className="text-slate-400 text-[11px] font-medium">Assigned To:</span>
-            <select
-              value={assignedFilter}
-              onChange={(e) => {
-                setAssignedFilter(e.target.value);
-                setPage(1);
-              }}
-              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-medium"
-            >
-              <option value="ALL">All Representatives</option>
-              {assignees.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.firstName} {a.lastName}
-                </option>
-              ))}
-            </select>
-          </div>
+          <select
+            value={assignedFilter}
+            onChange={(e) => {
+              setAssignedFilter(e.target.value);
+              setPage(1);
+            }}
+            aria-label="Filter by representative"
+            className="px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-medium text-xs max-w-[145px]"
+          >
+            <option value="ALL">All Representatives</option>
+            {assignees.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.firstName} {a.lastName}
+              </option>
+            ))}
+          </select>
 
           {/* Date Range */}
-          <div className="flex items-center space-x-1.5">
-            <span className="text-slate-400 text-[11px] font-medium">From:</span>
+          <div className="flex items-center space-x-1">
+            <span className="text-slate-400 text-[11px] font-medium">From</span>
             <input
               type="date"
               value={startDate}
@@ -480,9 +458,9 @@ export const LeadsListing: React.FC<LeadsListingProps> = ({
                 setStartDate(e.target.value);
                 setPage(1);
               }}
-              className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-slate-700"
+              className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 text-xs w-[118px]"
             />
-            <span className="text-slate-400 text-[11px]">To:</span>
+            <span className="text-slate-400 text-[11px] font-medium">To</span>
             <input
               type="date"
               value={endDate}
@@ -490,7 +468,7 @@ export const LeadsListing: React.FC<LeadsListingProps> = ({
                 setEndDate(e.target.value);
                 setPage(1);
               }}
-              className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-slate-700"
+              className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 text-xs w-[118px]"
             />
           </div>
 
@@ -503,12 +481,32 @@ export const LeadsListing: React.FC<LeadsListingProps> = ({
             endDate) && (
             <button
               onClick={clearAllFilters}
-              className="inline-flex items-center space-x-1 px-2.5 py-1.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+              className="inline-flex items-center space-x-1 px-2 py-1.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+              title="Clear Filters"
             >
               <RotateCcw className="w-3 h-3" />
-              <span>Clear Filters</span>
+              <span>Clear</span>
             </button>
           )}
+        </div>
+
+        {/* Quick Buttons */}
+        <div className="flex items-center space-x-2 shrink-0">
+          <button
+            onClick={handleExportExcel}
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg transition-colors"
+          >
+            <Download className="w-3.5 h-3.5 text-slate-500" />
+            <span>Export Excel</span>
+          </button>
+
+          <button
+            onClick={() => setAddModalOpen(true)}
+            className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-sm shadow-blue-600/30 transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Lead</span>
+          </button>
         </div>
       </div>
 
@@ -540,7 +538,6 @@ export const LeadsListing: React.FC<LeadsListingProps> = ({
                   </th>
                   <th className="px-4 py-3">Contact Person</th>
                   <th className="px-4 py-3">Mobile</th>
-                  <th className="px-4 py-3">Interested Products</th>
                   <th className="px-4 py-3">Converted Order</th>
                   <th className="px-4 py-3">Order Value</th>
                   <th
@@ -552,7 +549,8 @@ export const LeadsListing: React.FC<LeadsListingProps> = ({
                       <ArrowUpDown className="w-3 h-3 text-slate-400" />
                     </div>
                   </th>
-                  <th className="px-4 py-3">Converted By</th>
+                  <th className="px-4 py-3">Assigned By</th>
+                  <th className="px-4 py-3">Assigned To</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -592,23 +590,6 @@ export const LeadsListing: React.FC<LeadsListingProps> = ({
                         <div>{l.mobile}</div>
                         {l.email && <div className="text-[10px] text-slate-400 font-sans">{l.email}</div>}
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        {l.products && l.products.length > 0 ? (
-                          <div className="flex flex-wrap gap-1 max-w-[220px]">
-                            {l.products.map((p) => (
-                              <span
-                                key={p.productId}
-                                className="px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded text-[10px] font-semibold border border-blue-200 truncate max-w-[160px]"
-                                title={p.product?.productName}
-                              >
-                                {p.product?.productName}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-slate-700">{l.interestedIn || '-'}</span>
-                        )}
-                      </td>
                       <td className="px-4 py-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         {l.order?.orderNumber ? (
                           <Link
@@ -625,8 +606,6 @@ export const LeadsListing: React.FC<LeadsListingProps> = ({
                       <td className="px-4 py-3 whitespace-nowrap font-semibold text-slate-900">
                         {l.order?.grandTotal != null
                           ? `₹${Number(l.order.grandTotal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
-                          : l.expectedOrderValue
-                          ? `₹${Number(l.expectedOrderValue).toLocaleString('en-IN')}`
                           : '-'}
                       </td>
                       <td className="px-4 py-3 text-slate-500 whitespace-nowrap text-[11px]">
@@ -637,9 +616,14 @@ export const LeadsListing: React.FC<LeadsListingProps> = ({
                           : '-'}
                       </td>
                       <td className="px-4 py-3 text-slate-600 whitespace-nowrap text-xs">
-                        {l.convertedBy
-                          ? `${l.convertedBy.firstName} ${l.convertedBy.lastName}`
-                          : l.assignedTo
+                        {l.assignedBy
+                          ? `${l.assignedBy.firstName} ${l.assignedBy.lastName}`
+                          : l.createdBy
+                          ? `${l.createdBy.firstName} ${l.createdBy.lastName}`
+                          : '-'}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600 whitespace-nowrap text-xs">
+                        {l.assignedTo
                           ? `${l.assignedTo.firstName} ${l.assignedTo.lastName}`
                           : '-'}
                       </td>
@@ -695,7 +679,6 @@ export const LeadsListing: React.FC<LeadsListingProps> = ({
                   <th className="px-4 py-3">Phone & Email</th>
                   <th className="px-4 py-3">City</th>
                   <th className="px-4 py-3">Source</th>
-                  <th className="px-4 py-3">Interested In</th>
                   <th
                     onClick={() => handleSort('status')}
                     className="px-4 py-3 cursor-pointer hover:bg-slate-100/70"
@@ -705,6 +688,7 @@ export const LeadsListing: React.FC<LeadsListingProps> = ({
                       <ArrowUpDown className="w-3 h-3 text-slate-400" />
                     </div>
                   </th>
+                  <th className="px-4 py-3">Assigned By</th>
                   <th className="px-4 py-3">Assigned To</th>
                   <th
                     onClick={() => handleSort('nextFollowUpAt')}
@@ -770,24 +754,14 @@ export const LeadsListing: React.FC<LeadsListingProps> = ({
                         </span>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
-                        {l.products && l.products.length > 0 ? (
-                          <div className="flex flex-wrap gap-1 max-w-[220px]">
-                            {l.products.map((p) => (
-                              <span
-                                key={p.productId}
-                                className="px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded text-[10px] font-semibold border border-blue-200 truncate max-w-[160px]"
-                                title={p.product?.productName}
-                              >
-                                {p.product?.productName}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-slate-700">{l.interestedIn || '-'}</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
                         <StatusBadge status={l.status} />
+                      </td>
+                      <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
+                        {l.assignedBy
+                          ? `${l.assignedBy.firstName} ${l.assignedBy.lastName}`
+                          : l.createdBy
+                          ? `${l.createdBy.firstName} ${l.createdBy.lastName}`
+                          : '-'}
                       </td>
                       <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
                         {l.assignedTo ? `${l.assignedTo.firstName} ${l.assignedTo.lastName}` : 'Unassigned'}

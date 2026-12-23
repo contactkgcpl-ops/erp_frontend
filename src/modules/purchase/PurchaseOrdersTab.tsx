@@ -573,20 +573,22 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({ onNavigate
 
                         return (
                           <tr key={idx} className="hover:bg-slate-50/50">
-                            <td className="py-1.5 px-2.5">
-                              <select
-                                value={row.itemId}
-                                onChange={(e) => handleItemSelect(idx, e.target.value)}
-                                className="w-full border border-slate-200 px-2 py-1 text-xs bg-white focus:outline-none focus:border-blue-500"
+                            <td className="py-1.5 px-2.5 space-y-1">
+                              <input
+                                type="text"
                                 required
-                              >
-                                <option value="">Select Item / Raw Material</option>
-                                {items.map((item: any) => (
-                                  <option key={item.id} value={item.id}>
-                                    {item.name} ({item.itemCode || item.code})
-                                  </option>
-                                ))}
-                              </select>
+                                placeholder="Enter product / raw material name..."
+                                value={row.productName}
+                                onChange={(e) => updateItemRow(idx, 'productName', e.target.value)}
+                                className="w-full border border-slate-300 px-2 py-1 text-xs bg-white focus:outline-none focus:border-blue-500 font-medium"
+                              />
+                              <input
+                                type="text"
+                                placeholder="Code / SKU (opt.)"
+                                value={row.productCode}
+                                onChange={(e) => updateItemRow(idx, 'productCode', e.target.value)}
+                                className="w-full border border-slate-200 px-2 py-0.5 text-[11px] font-mono bg-white focus:outline-none focus:border-blue-500"
+                              />
                             </td>
                             <td className="py-1.5 px-2">
                               <input

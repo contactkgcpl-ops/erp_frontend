@@ -383,28 +383,16 @@ export const SessionsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">Login / Logout & Activity Calendar</h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {isSuperAdmin
-              ? 'Company-wide session tracking, live online monitoring, and team reporting hierarchy.'
-              : hasTeamAccess
-                ? `Tracking your sessions and ${subUsers.length || user?.subUsersCount || 0} sub-user(s) under your hierarchy.`
-                : 'Your personal login/logout timeline and session history.'}
-          </p>
-        </div>
-
-        {loginAt && (
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800 shrink-0 self-start sm:self-auto">
+      {loginAt && (
+        <div className="flex justify-end">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             <span>
               Signed in since <strong>{formatDateTimeFull(loginAt)}</strong>
             </span>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Summary KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

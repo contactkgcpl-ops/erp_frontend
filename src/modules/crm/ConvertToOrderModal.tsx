@@ -34,9 +34,9 @@ export const ConvertToOrderModal: React.FC<ConvertToOrderModalProps> = ({
 
   React.useEffect(() => {
     if (lead) {
-      setActualOrderValue(String(lead.expectedOrderValue || lead.estimatedBudget || ''));
+      setActualOrderValue('');
       setOrderDescription(
-        lead.requirementDetails || `${lead.interestedIn || 'Equipment'} order for ${lead.companyName}`
+        lead.requirementDetails || `Order for ${lead.companyName}`
       );
       setBillingAddress(lead.address || '');
       setDeliveryAddress(lead.address || '');
@@ -157,31 +157,9 @@ export const ConvertToOrderModal: React.FC<ConvertToOrderModalProps> = ({
                   <p className="text-[11px] text-slate-500">{lead.contactPerson} ({lead.mobile})</p>
                 </div>
                 <div className="text-right">
-                  <span className="text-slate-500">Lead Expected Value:</span>
-                  <p className="font-bold text-blue-800 font-mono text-sm">
-                    ₹{Number(lead.expectedOrderValue || 0).toLocaleString('en-IN')}
-                  </p>
                   <span className="text-[10px] text-blue-600 font-medium">Source: {lead.source}</span>
                 </div>
               </div>
-
-              {lead.products && lead.products.length > 0 && (
-                <div className="pt-2 border-t border-blue-200/60 flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-slate-600">
-                    Transferred Products ({lead.products.length}):
-                  </span>
-                  <div className="flex flex-wrap gap-1.5 justify-end">
-                    {lead.products.map((lp, idx) => (
-                      <span
-                        key={lp.id || `${lp.productId}-${lp.variantId || idx}`}
-                        className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white text-blue-800 border border-blue-200 shadow-2xs"
-                      >
-                        {lp.product?.productCode} — {lp.product?.productName}{lp.variant?.packLabel ? ` (${lp.variant.packLabel})` : ''} × {Number(lp.quantity || 1)} {lp.unit || lp.product?.baseUnit || 'KG'}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">

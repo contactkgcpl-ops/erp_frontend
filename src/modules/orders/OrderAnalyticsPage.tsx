@@ -156,10 +156,10 @@ export const OrderAnalyticsPage: React.FC = () => {
   });
 
   const { data: productsData = [] } = useQuery({
-    queryKey: ['order-analytics-products'],
+    queryKey: ['order-analytics-items'],
     queryFn: async () => {
-      const res = await api.get('/products');
-      return res.data?.data?.products || res.data?.products || [];
+      const res = await api.get('/inventory/items');
+      return res.data?.data || [];
     }
   });
 
@@ -518,7 +518,7 @@ export const OrderAnalyticsPage: React.FC = () => {
               <option value="ALL">All Products</option>
               {productsData.map((p: any) => (
                 <option key={p.id} value={p.id}>
-                  {p.productName}
+                  {p.name || p.productName}
                 </option>
               ))}
             </select>

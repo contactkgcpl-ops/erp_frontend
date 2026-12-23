@@ -531,24 +531,8 @@ export const TasksPage: React.FC = () => {
         </div>
       )}
 
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <CheckSquare className="w-5 h-5 text-blue-600" />
-            <span>Task Management</span>
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {isSuperAdmin
-              ? 'Company-wide visibility — monitor, assign, and complete all tasks.'
-              : canSeeTeamTab
-                ? `Managing your tasks and ${safeSummary.subUsersCount} sub-user(s) across your hierarchy.`
-                : 'Track, prioritize, and update your personal assigned tasks.'}
-          </p>
-        </div>
-
-        {!selectedTaskId && (
-          <div className="flex flex-wrap items-center gap-2">
+      {!selectedTaskId && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
             {/* Refresh */}
             <button
               type="button"
@@ -603,7 +587,6 @@ export const TasksPage: React.FC = () => {
             </button>
           </div>
         )}
-      </div>
 
       {/* Render Task Detail View if task selected */}
       {selectedTaskId ? (

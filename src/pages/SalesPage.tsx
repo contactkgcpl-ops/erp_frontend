@@ -117,12 +117,7 @@ export const SalesPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">Sales & Customer Invoicing</h1>
-          <p className="text-xs text-slate-500 mt-0.5">Sales Orders, Real-time Stock Check, GST Tax Invoices & Payments</p>
-        </div>
-
+      <div className="flex justify-end">
         <button
           onClick={() => setOrderModalOpen(true)}
           className="flex items-center space-x-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-sm transition-all"

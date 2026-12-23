@@ -496,6 +496,16 @@ export const OrderDetailPage: React.FC = () => {
                   <span>Grand Total:</span>
                   <span className="text-blue-700">₹{Number(order.grandTotal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                 </div>
+                <div className="flex justify-between text-emerald-700 font-semibold pt-1">
+                  <span>Paid / Advance:</span>
+                  <span>-₹{Number(order.paidAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                </div>
+                <div className="flex justify-between font-bold text-xs pt-1 border-t border-dashed border-slate-200">
+                  <span className="text-slate-600">Balance Payable:</span>
+                  <span className={Number(order.remainingAmount || 0) > 0 ? 'text-rose-700' : 'text-emerald-700'}>
+                    ₹{Number(order.remainingAmount ?? Math.max(0, Number(order.grandTotal) - Number(order.paidAmount || 0))).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -532,7 +542,7 @@ export const OrderDetailPage: React.FC = () => {
                   const dispatched = Number(it.dispatchedQuantity || 0);
                   const allocated = Number(it.allocatedQuantity || 0);
                   const avail = Number(it.stockInfo?.availableStock ?? 0);
-                  const baseUnit = it.stockInfo?.baseUnit || it.product?.baseUnit || it.unit || 'KG';
+                  const baseUnit = it.stockInfo?.baseUnit || it.unit || 'KG';
                   const baseQty = Number(it.baseQuantity ?? ordered);
                   const remaining = Math.max(0, ordered - dispatched);
                   const sufficient = it.stockInfo?.isStockSufficient !== false;
@@ -542,25 +552,15 @@ export const OrderDetailPage: React.FC = () => {
                       <td className="p-3 font-bold text-slate-400">{idx + 1}</td>
                       <td className="p-3">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="font-bold text-slate-800">{it.productNameSnapshot || it.product?.productName}</p>
-                          {it.product?.brand && (
-                            <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                              {it.product.brand}
-                            </span>
-                          )}
-                          {it.variant?.packLabel && (
-                            <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                              {it.variant.packLabel}
-                            </span>
-                          )}
+                          <p className="font-bold text-slate-800">{it.productNameSnapshot}</p>
                         </div>
                         <p className="text-[10px] font-mono text-slate-400">
-                          {it.productCodeSnapshot || it.product?.productCode || 'PROD'}
+                          {it.productCodeSnapshot || 'PROD'}
                         </p>
                       </td>
                       <td className="p-3 text-right font-mono font-bold text-slate-900">
                         <div>{ordered.toLocaleString()}</div>
-                        {(it.variant || it.unit !== baseUnit) && (
+                        {it.unit !== baseUnit && (
                           <div className="text-[10px] font-normal text-slate-500">
                             ({baseQty.toFixed(3)} {baseUnit})
                           </div>

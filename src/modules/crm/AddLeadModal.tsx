@@ -1,27 +1,17 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import React, { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   X,
   Building,
   User,
-  Phone,
-  Mail,
-  MapPin,
-  DollarSign,
   AlertTriangle,
-  Calendar,
   Save,
   Loader2,
-  FileText,
-  Package,
-  Plus,
-  Check,
-  Trash2
+  FileText
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { Assignee } from './types';
-import { Product, ProductVariant } from '../products/types';
-import { AddProductModal } from '../products/AddProductModal';
 
 interface AddLeadModalProps {
   isOpen: boolean;
@@ -30,23 +20,7 @@ interface AddLeadModalProps {
   onSuccess: (lead: any) => void;
 }
 
-interface LeadSelectedProduct {
-  lineKey: string;
-  productId: string;
-  variantId?: string;
-  packLabel?: string;
-  packWeight?: number;
-  productName: string;
-  brand?: string | null;
-  productCode: string;
-  baseUnit: string;
-  unit: string;
-  variants: ProductVariant[];
-  actualPrice: number; // Product or Pack standard sellingPrice
-  unitPrice: number | string; // User-editable price for this lead
-  quantity: number | string; // User-entered quantity
-  total: number; // quantity * unitPrice
-}
+type LeadModalTab = 'company' | 'contact' | 'requirement';
 
 export const AddLeadModal: React.FC<AddLeadModalProps> = ({
   isOpen,
@@ -55,6 +29,8 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
   onSuccess
 }) => {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState<LeadModalTab>('company');
 
   // Form State
   const [formData, setFormData] = useState({
@@ -77,12 +53,10 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
 
     // C. Lead Info
     source: 'WEBSITE',
-    interestedIn: '',
     requirementDetails: '',
-    estimatedBudget: '',
-    expectedOrderValue: '',
     expectedClosingDate: '',
     priority: 'MEDIUM' as 'LOW' | 'MEDIUM' | 'HIGH',
+    assignedById: '',
     assignedToId: '',
     notes: ''
   });
@@ -92,129 +66,6 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
     message: string;
     duplicates: any[];
   } | null>(null);
-
-  // Selected Products with Quantity & Editable Unit Price
-  const [selectedProducts, setSelectedProducts] = useState<LeadSelectedProduct[]>([]);
-  const [isAddProductModalOpen, setIsAddProductModalOpen] = useState(false);
-
-  // Fetch Available Finished Goods Products from Master Catalog (FG Only)
-  const { data: availableProducts = [] } = useQuery<Product[]>({
-    queryKey: ['availableProductsFG'],
-    queryFn: async () => {
-      const res = await api.get('/products', { params: { limit: 200, status: 'ACTIVE', salesAllowed: 'true' } });
-      return res.data.products || [];
-    }
-  });
-
-  // Calculate live total order value
-  const totalOrderValue = useMemo(() => {
-    return selectedProducts.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
-  }, [selectedProducts]);
-
-  // Sync auto-calculated total order value with expectedOrderValue
-  useEffect(() => {
-    if (selectedProducts.length > 0) {
-      setFormData((prev) => ({
-        ...prev,
-        expectedOrderValue: String(totalOrderValue),
-        estimatedBudget: prev.estimatedBudget ? prev.estimatedBudget : String(totalOrderValue)
-      }));
-    }
-  }, [totalOrderValue, selectedProducts.length]);
-
-  const handleAddProduct = (productId: string) => {
-    const prod = availableProducts.find((p) => p.id === productId);
-    if (!prod) return;
-
-    const activeVariants = (prod.variants || []).filter((v) => v.isActive !== false);
-    const defaultVariant = activeVariants[0];
-    const actualPrice = defaultVariant ? Number(defaultVariant.sellingPrice) : (Number(prod.sellingPrice) || 0);
-    const initialQty = 1;
-    const unitPrice = actualPrice;
-    const total = initialQty * unitPrice;
-
-    setSelectedProducts((prev) => [
-      ...prev,
-      {
-        lineKey: `${prod.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        productId: prod.id,
-        variantId: defaultVariant?.id,
-        packLabel: defaultVariant?.packLabel,
-        packWeight: defaultVariant ? Number(defaultVariant.packWeight) : undefined,
-        productName: prod.productName,
-        brand: prod.brand || null,
-        productCode: prod.productCode,
-        baseUnit: prod.baseUnit || 'KG',
-        unit: defaultVariant ? (defaultVariant.packUnit || 'PACK') : (prod.baseUnit || 'KG'),
-        variants: activeVariants,
-        actualPrice,
-        unitPrice,
-        quantity: initialQty,
-        total
-      }
-    ]);
-  };
-
-  const handleVariantChange = (lineKey: string, variantId: string) => {
-    setSelectedProducts((prev) =>
-      prev.map((item) => {
-        if (item.lineKey !== lineKey) return item;
-        const prod = availableProducts.find((p) => p.id === item.productId);
-        const variants = item.variants.length > 0 ? item.variants : (prod?.variants || []).filter((v) => v.isActive !== false);
-        const variant = variants.find((v) => v.id === variantId);
-        const q = parseFloat(String(item.quantity)) || 1;
-
-        if (variant) {
-          const packPrice = Number(variant.sellingPrice || 0);
-          return {
-            ...item,
-            variantId: variant.id,
-            packLabel: variant.packLabel,
-            packWeight: Number(variant.packWeight || 0),
-            unit: variant.packUnit || 'PACK',
-            actualPrice: packPrice,
-            unitPrice: packPrice,
-            total: Math.round(q * packPrice * 100) / 100
-          };
-        }
-
-        const basePrice = Number(prod?.sellingPrice || 0);
-        return {
-          ...item,
-          variantId: undefined,
-          packLabel: undefined,
-          packWeight: undefined,
-          unit: item.baseUnit,
-          actualPrice: basePrice,
-          unitPrice: basePrice,
-          total: Math.round(q * basePrice * 100) / 100
-        };
-      })
-    );
-  };
-
-  const handleProductLineChange = (lineKey: string, field: 'quantity' | 'unitPrice', val: string | number) => {
-    setSelectedProducts((prev) =>
-      prev.map((item) => {
-        if (item.lineKey !== lineKey) return item;
-
-        const updated = { ...item, [field]: val };
-        const q = parseFloat(String(field === 'quantity' ? val : item.quantity)) || 0;
-        const p = parseFloat(String(field === 'unitPrice' ? val : item.unitPrice)) || 0;
-        updated.total = Math.round(q * p * 100) / 100;
-        return updated;
-      })
-    );
-  };
-
-  const handleRemoveProduct = (lineKey: string) => {
-    setSelectedProducts((prev) => prev.filter((p) => p.lineKey !== lineKey));
-  };
-
-  const handleProductCreated = (product: Product) => {
-    queryClient.invalidateQueries({ queryKey: ['availableProducts'] });
-    handleAddProduct(product.id);
-  };
 
   const resetForm = () => {
     setFormData({
@@ -232,18 +83,16 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
       email: '',
       alternatePhone: '',
       source: 'WEBSITE',
-      interestedIn: '',
       requirementDetails: '',
-      estimatedBudget: '',
-      expectedOrderValue: '',
       expectedClosingDate: '',
       priority: 'MEDIUM',
+      assignedById: '',
       assignedToId: '',
       notes: ''
     });
     setErrors({});
     setDuplicateWarning(null);
-    setSelectedProducts([]);
+    setActiveTab('company');
   };
 
   const createLeadMutation = useMutation({
@@ -284,48 +133,81 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
       errs.email = 'Please enter a valid email address';
     }
     setErrors(errs);
+    if (errs.companyName) {
+      setActiveTab('company');
+      return false;
+    }
+    if (errs.contactPerson || errs.mobile || errs.email) {
+      setActiveTab('contact');
+      return false;
+    }
     return Object.keys(errs).length === 0;
+  };
+
+  const handleNextTab = () => {
+    if (activeTab === 'company') {
+      if (!formData.companyName.trim()) {
+        setErrors((prev) => ({ ...prev, companyName: 'Company Name is required' }));
+        return;
+      }
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next.companyName;
+        return next;
+      });
+      setActiveTab('contact');
+      return;
+    }
+
+    if (activeTab === 'contact') {
+      const contactErrs: Record<string, string> = {};
+      if (!formData.contactPerson.trim()) {
+        contactErrs.contactPerson = 'Contact Person is required';
+      }
+      if (!formData.mobile.trim()) {
+        contactErrs.mobile = 'Mobile Number is required';
+      } else if (!/^[0-9+ -]{8,15}$/.test(formData.mobile.trim())) {
+        contactErrs.mobile = 'Please enter a valid mobile number (8-15 digits)';
+      }
+      if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+        contactErrs.email = 'Please enter a valid email address';
+      }
+
+      if (Object.keys(contactErrs).length > 0) {
+        setErrors((prev) => ({ ...prev, ...contactErrs }));
+        return;
+      }
+
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next.contactPerson;
+        delete next.mobile;
+        delete next.email;
+        return next;
+      });
+      setActiveTab('requirement');
+    }
   };
 
   const handleSubmit = (ignoreDuplicate = false) => {
     if (!validate()) return;
 
-    const interestedNames = selectedProducts
-      .map((p) => (p.packLabel ? `${p.productName} (${p.packLabel})` : p.productName))
-      .join(', ');
-
     createLeadMutation.mutate({
       data: {
         ...formData,
-        products: selectedProducts.map((p) => ({
-          productId: p.productId,
-          variantId: p.variantId || undefined,
-          unit: p.unit || p.baseUnit,
-          quantity: Number(p.quantity) || 1,
-          unitPrice: Number(p.unitPrice) || 0,
-          totalAmount: p.total
-        })),
-        productIds: Array.from(new Set(selectedProducts.map((p) => p.productId))),
-        interestedIn: interestedNames || formData.interestedIn || 'General Products',
-        expectedOrderValue: totalOrderValue > 0 ? totalOrderValue : (formData.expectedOrderValue ? Number(formData.expectedOrderValue) : 0),
-        estimatedBudget: formData.estimatedBudget ? Number(formData.estimatedBudget) : totalOrderValue
+        assignedById: formData.assignedById || user?.id || undefined
       },
       ignoreDuplicateWarning: ignoreDuplicate
     });
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white rounded-none shadow-2xl border border-slate-300 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in-50 duration-200">
-        {/* Header: Add Leads */}
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
+      <div className="bg-white rounded-none shadow-2xl border border-slate-300 w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in-50 duration-200">
+        {/* Header: Add Leads (No Left Icon) */}
         <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-none bg-blue-600 flex items-center justify-center text-white shadow-xs">
-              <Building className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-900">Add Leads</h2>
-            </div>
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Add Leads</h2>
           </div>
           <button
             onClick={() => {
@@ -335,6 +217,52 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
             className="p-1.5 rounded-none text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 transition-colors"
           >
             <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* 3-Tab Navigation Bar */}
+        <div className="bg-white border-b border-slate-200 px-6 flex items-center space-x-1 overflow-x-auto">
+          <button
+            type="button"
+            onClick={() => setActiveTab('company')}
+            className={`flex items-center space-x-2 px-4 py-3 text-xs font-bold border-b-2 transition-colors whitespace-nowrap ${
+              activeTab === 'company'
+                ? 'border-blue-600 text-blue-700 bg-blue-50/40'
+                : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <Building className="w-4 h-4" />
+            <span>1. Company Information</span>
+            {errors.companyName && <span className="w-2 h-2 rounded-full bg-rose-500" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('contact')}
+            className={`flex items-center space-x-2 px-4 py-3 text-xs font-bold border-b-2 transition-colors whitespace-nowrap ${
+              activeTab === 'contact'
+                ? 'border-blue-600 text-blue-700 bg-blue-50/40'
+                : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <User className="w-4 h-4" />
+            <span>2. Primary Contact</span>
+            {(errors.contactPerson || errors.mobile || errors.email) && (
+              <span className="w-2 h-2 rounded-full bg-rose-500" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('requirement')}
+            className={`flex items-center space-x-2 px-4 py-3 text-xs font-bold border-b-2 transition-colors whitespace-nowrap ${
+              activeTab === 'requirement'
+                ? 'border-blue-600 text-blue-700 bg-blue-50/40'
+                : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <FileText className="w-4 h-4" />
+            <span>3. Requirement &amp; Scope</span>
           </button>
         </div>
 
@@ -382,17 +310,18 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
         )}
 
         {/* Scrollable Form Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          {/* SECTION A: COMPANY INFORMATION (Industry Removed) */}
-          <div className="bg-slate-50/70 p-4 rounded-none border border-slate-200">
-            <div className="flex items-center space-x-2 mb-3 pb-2 border-b border-slate-200">
+        <div className="flex-1 overflow-y-auto p-6 min-h-[460px]">
+          {/* TAB 1: COMPANY INFORMATION */}
+          {activeTab === 'company' && (
+          <div className="bg-slate-50/70 p-5 rounded-none border border-slate-200">
+            <div className="flex items-center space-x-2 mb-4 pb-2 border-b border-slate-200">
               <Building className="w-4 h-4 text-blue-600" />
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
                 A. Company Information
               </h3>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              <div className="sm:col-span-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Company Name <span className="text-rose-500">*</span>
                 </label>
@@ -452,7 +381,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
                 />
               </div>
 
-              <div className="sm:col-span-3">
+              <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Full Address</label>
                 <input
                   type="text"
@@ -464,16 +393,18 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
               </div>
             </div>
           </div>
+          )}
 
-          {/* SECTION B: CONTACT INFORMATION */}
-          <div className="bg-slate-50/70 p-4 rounded-none border border-slate-200">
-            <div className="flex items-center space-x-2 mb-3 pb-2 border-b border-slate-200">
+          {/* TAB 2: PRIMARY CONTACT PERSON */}
+          {activeTab === 'contact' && (
+          <div className="bg-slate-50/70 p-5 rounded-none border border-slate-200">
+            <div className="flex items-center space-x-2 mb-4 pb-2 border-b border-slate-200">
               <User className="w-4 h-4 text-blue-600" />
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
                 B. Primary Contact Person
               </h3>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Contact Person Name <span className="text-rose-500">*</span>
@@ -554,16 +485,18 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
               </div>
             </div>
           </div>
+          )}
 
-          {/* SECTION C: REQUIREMENT & COMMERCIAL SCOPE */}
-          <div className="bg-slate-50/70 p-4 rounded-none border border-slate-200">
-            <div className="flex items-center space-x-2 mb-3 pb-2 border-b border-slate-200">
+          {/* TAB 3: REQUIREMENT & COMMERCIAL SCOPE */}
+          {activeTab === 'requirement' && (
+          <div className="bg-slate-50/70 p-5 rounded-none border border-slate-200">
+            <div className="flex items-center space-x-2 mb-4 pb-2 border-b border-slate-200">
               <FileText className="w-4 h-4 text-blue-600" />
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                C. Requirement & Commercial Scope
+                C. Requirement &amp; Commercial Scope
               </h3>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Lead Source</label>
                 <select
@@ -599,220 +532,27 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Expected Closing Date</label>
-                <input
-                  type="date"
-                  value={formData.expectedClosingDate}
-                  onChange={(e) => setFormData({ ...formData, expectedClosingDate: e.target.value })}
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Assigned By</label>
+                <select
+                  value={formData.assignedById || user?.id || ''}
+                  onChange={(e) => setFormData({ ...formData, assignedById: e.target.value })}
                   className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-none focus:outline-hidden focus:ring-1 focus:ring-blue-500"
-                />
-              </div>
-
-              {/* PRODUCTS LINE ITEMS SELECTOR & TABLE */}
-              <div className="sm:col-span-3 bg-white p-3.5 rounded-none border border-slate-300 space-y-3">
-                <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-                  <div className="flex items-center space-x-2">
-                    <Package className="w-4 h-4 text-blue-600" />
-                    <span className="text-xs font-bold text-slate-800">
-                      Product Selection, Quantity & Pricing
-                    </span>
-                    <span className="text-[11px] text-slate-500 font-mono">
-                      ({selectedProducts.length} items added)
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsAddProductModalOpen(true)}
-                    className="inline-flex items-center space-x-1 px-2.5 py-1 text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-none transition-colors"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span>+ Add New Product</span>
-                  </button>
-                </div>
-
-                {/* Dropdown to add product to lead */}
-                <div>
-                  <select
-                    value=""
-                    onChange={(e) => {
-                      if (e.target.value === '__NEW__') {
-                        setIsAddProductModalOpen(true);
-                      } else if (e.target.value) {
-                        handleAddProduct(e.target.value);
-                      }
-                    }}
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-none focus:outline-none focus:ring-1 focus:ring-blue-500 font-medium cursor-pointer"
-                  >
-                    <option value="">-- Click to select a product from catalog --</option>
-                    {availableProducts.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.brand ? `[${p.brand}] ` : ''}{p.productName} ({p.productCode}) • ₹{Number(p.sellingPrice || 0).toLocaleString()} / {p.baseUnit} {p.variants && p.variants.length > 0 ? `[${p.variants.length} Pack Sizes]` : ''}
-                      </option>
-                    ))}
-                    <option value="__NEW__" className="text-blue-700 font-semibold bg-blue-50">
-                      + Create New Product in Catalog...
+                >
+                  {user && !assignees.some((a) => a.id === user.id) && (
+                    <option value={user.id}>
+                      {user.firstName} {user.lastName} ({user.email})
                     </option>
-                  </select>
-                </div>
-
-                {/* Product Line Items Table */}
-                {selectedProducts.length > 0 ? (
-                  <div className="border border-slate-200 overflow-x-auto rounded-none">
-                    <table className="w-full text-left text-xs border-collapse">
-                      <thead className="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] border-b border-slate-200">
-                        <tr>
-                          <th className="px-3 py-2 min-w-[210px]">Product &amp; Pack Size (FG)</th>
-                          <th className="px-3 py-2 w-28">Selling Price</th>
-                          <th className="px-3 py-2 w-32">Quantity *</th>
-                          <th className="px-3 py-2 w-36">Lead Price (₹ / unit) *</th>
-                          <th className="px-3 py-2 w-32 text-right">Line Total (₹)</th>
-                          <th className="px-2 py-2 w-10 text-center"></th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {selectedProducts.map((p) => {
-                          const packWeightTotal = p.packWeight
-                            ? Number(p.quantity || 0) * p.packWeight
-                            : null;
-                          const prodFromCatalog = availableProducts.find((ap) => ap.id === p.productId);
-                          const variants = p.variants.length > 0
-                            ? p.variants
-                            : (prodFromCatalog?.variants || []).filter((v) => v.isActive !== false);
-                          return (
-                          <tr key={p.lineKey} className="hover:bg-slate-50/70">
-                            <td className="px-3 py-2.5">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-semibold text-slate-900">{p.productName}</span>
-                                {p.brand && (
-                                  <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                                    {p.brand}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="font-mono text-[10px] text-blue-600 font-bold">
-                                {p.productCode} • Base: {p.baseUnit}
-                              </div>
-                              {variants.length > 0 && (
-                                <select
-                                  value={p.variantId || ''}
-                                  onChange={(e) => handleVariantChange(p.lineKey, e.target.value)}
-                                  className="mt-1.5 w-full px-2 py-1 text-[11px] font-semibold bg-indigo-50/80 text-indigo-900 border border-indigo-200 rounded-none focus:outline-none focus:border-indigo-500"
-                                >
-                                  <option value="">
-                                    Loose / Bulk ({p.baseUnit}) — ₹{Number(prodFromCatalog?.sellingPrice ?? p.actualPrice).toFixed(2)}/{p.baseUnit}
-                                  </option>
-                                  {variants.map((v) => (
-                                    <option key={v.id} value={v.id}>
-                                      {v.sku ? `[${v.sku}] ` : ''}{v.packLabel} ({Number(v.packWeight).toFixed(3)} {p.baseUnit}) — ₹{Number(v.sellingPrice).toFixed(2)}/{v.packUnit || 'PACK'}
-                                    </option>
-                                  ))}
-                                </select>
-                              )}
-                            </td>
-                            <td className="px-3 py-2.5 font-mono text-slate-700 font-medium">
-                              {p.actualPrice > 0 ? `₹${p.actualPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '₹0.00'}
-                              <span className="text-[10px] text-slate-400 block font-sans">standard rate</span>
-                            </td>
-                            <td className="px-3 py-2.5">
-                              <div className="flex items-center space-x-1">
-                                <input
-                                  type="number"
-                                  min="0.001"
-                                  step="any"
-                                  value={p.quantity}
-                                  onChange={(e) => handleProductLineChange(p.lineKey, 'quantity', e.target.value)}
-                                  className="w-20 px-2 py-1 text-xs font-mono font-bold text-right bg-white border border-slate-300 rounded-none focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                />
-                                <span className="text-[10px] font-bold text-slate-500 font-mono">{p.unit}</span>
-                              </div>
-                              {packWeightTotal !== null && (
-                                <span className="text-[10px] font-mono text-indigo-700 block mt-0.5">
-                                  = {packWeightTotal.toFixed(3)} {p.baseUnit}
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-3 py-2.5">
-                              <div className="flex items-center space-x-1">
-                                <span className="text-xs font-bold text-slate-700">₹</span>
-                                <input
-                                  type="number"
-                                  min="0"
-                                  step="any"
-                                  value={p.unitPrice}
-                                  onChange={(e) => handleProductLineChange(p.lineKey, 'unitPrice', e.target.value)}
-                                  className="w-24 px-2 py-1 text-xs font-mono font-bold bg-white border border-blue-300 rounded-none focus:outline-none focus:ring-1 focus:ring-blue-600 text-slate-900"
-                                  title="Editable order price for this lead"
-                                />
-                              </div>
-                              {Number(p.unitPrice) !== p.actualPrice && p.actualPrice > 0 && (
-                                <span className={`text-[9px] font-bold block mt-0.5 ${Number(p.unitPrice) > p.actualPrice ? 'text-emerald-600' : 'text-amber-600'}`}>
-                                  {Number(p.unitPrice) > p.actualPrice ? '▲ Custom Markup' : '▼ Custom Discount'}
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-3 py-2.5 text-right font-mono font-bold text-slate-900 text-xs">
-                              ₹{p.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                            </td>
-                            <td className="px-2 py-2.5 text-center">
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveProduct(p.lineKey)}
-                                className="p-1 text-slate-400 hover:text-red-600 rounded-none transition-colors"
-                                title="Remove product"
-                              >
-                                <X className="w-4 h-4" />
-                              </button>
-                            </td>
-                          </tr>
-                          );
-                        })}
-                      </tbody>
-                      <tfoot className="bg-slate-50 border-t-2 border-slate-300">
-                        <tr>
-                          <td colSpan={4} className="px-3 py-2.5 text-right font-bold text-slate-700 uppercase tracking-wider text-[11px]">
-                            Auto Calculated Total Order Value:
-                          </td>
-                          <td className="px-3 py-2.5 text-right font-mono font-black text-sm text-blue-700">
-                            ₹{totalOrderValue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                          </td>
-                          <td></td>
-                        </tr>
-                      </tfoot>
-                    </table>
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-slate-400 italic">
-                    No products added yet. Select products above to calculate quantities and order value.
-                  </p>
-                )}
+                  )}
+                  {assignees.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.firstName} {a.lastName} ({a.email})
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Expected Order Value (₹) <span className="text-slate-400 font-normal">(Auto calculated)</span>
-                </label>
-                <input
-                  type="number"
-                  value={formData.expectedOrderValue}
-                  onChange={(e) => setFormData({ ...formData, expectedOrderValue: e.target.value })}
-                  placeholder="0.00"
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-none focus:outline-hidden focus:ring-1 focus:ring-blue-500 font-mono font-bold text-blue-700"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Estimated Budget (₹)</label>
-                <input
-                  type="number"
-                  value={formData.estimatedBudget}
-                  onChange={(e) => setFormData({ ...formData, estimatedBudget: e.target.value })}
-                  placeholder="0.00"
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-none focus:outline-hidden focus:ring-1 focus:ring-blue-500 font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Assigned Sales Employee</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Assigned To</label>
                 <select
                   value={formData.assignedToId}
                   onChange={(e) => setFormData({ ...formData, assignedToId: e.target.value })}
@@ -827,10 +567,20 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
                 </select>
               </div>
 
-              <div className="sm:col-span-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Expected Closing Date</label>
+                <input
+                  type="date"
+                  value={formData.expectedClosingDate}
+                  onChange={(e) => setFormData({ ...formData, expectedClosingDate: e.target.value })}
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-none focus:outline-hidden focus:ring-1 focus:ring-blue-500"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Requirement & Technical Notes</label>
                 <textarea
-                  rows={2}
+                  rows={4}
                   value={formData.requirementDetails}
                   onChange={(e) => setFormData({ ...formData, requirementDetails: e.target.value })}
                   placeholder="Detailed specifications, packaging requirements, delivery timelines..."
@@ -839,6 +589,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
               </div>
             </div>
           </div>
+          )}
         </div>
 
         {/* Footer Actions */}
@@ -855,33 +606,48 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({
             Cancel
           </button>
 
-          <button
-            type="button"
-            onClick={() => handleSubmit(false)}
-            disabled={createLeadMutation.isPending}
-            className="px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-none shadow-xs flex items-center space-x-2 transition-all disabled:opacity-50"
-          >
-            {createLeadMutation.isPending ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Saving Lead...</span>
-              </>
-            ) : (
-              <>
-                <Save className="w-4 h-4" />
-                <span>Save Lead</span>
-              </>
+          <div className="flex items-center space-x-2">
+            {activeTab !== 'company' && (
+              <button
+                type="button"
+                onClick={() => setActiveTab(activeTab === 'requirement' ? 'contact' : 'company')}
+                className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-none hover:bg-slate-100 transition-colors"
+              >
+                Previous
+              </button>
             )}
-          </button>
+
+            {activeTab !== 'requirement' ? (
+              <button
+                type="button"
+                onClick={handleNextTab}
+                className="px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-none shadow-xs transition-all"
+              >
+                Next
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleSubmit(false)}
+                disabled={createLeadMutation.isPending}
+                className="px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-none shadow-xs flex items-center space-x-2 transition-all disabled:opacity-50"
+              >
+                {createLeadMutation.isPending ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Saving Lead...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-4 h-4" />
+                    <span>Save Lead</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
         </div>
       </div>
-
-      {/* Add Product Modal (Nested) */}
-      <AddProductModal
-        isOpen={isAddProductModalOpen}
-        onClose={() => setIsAddProductModalOpen(false)}
-        onProductCreated={handleProductCreated}
-      />
     </div>
   );
 };

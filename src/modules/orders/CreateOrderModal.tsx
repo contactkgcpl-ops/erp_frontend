@@ -55,14 +55,6 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({
     queryFn: async () => (await api.get('/orders/company-profile')).data.data
   });
 
-  const { data: products = [] } = useQuery({
-    queryKey: ['orderProductsCatalogFG'],
-    queryFn: async () => {
-      const res = await api.get('/products', { params: { limit: 200, status: 'ACTIVE', salesAllowed: 'true' } });
-      return res.data?.data || res.data?.products || [];
-    }
-  });
-
   // State: Customer
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('NEW');
   const [customerName, setCustomerName] = useState('');
@@ -145,50 +137,20 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({
       setDeliveryContactPhone(initialLead.mobile || '');
       setAssignedToId(initialLead.assignedToId || '');
 
-      // Populate line items from lead products if available
-      if (initialLead.products && initialLead.products.length > 0) {
-        const leadItems: OrderItem[] = initialLead.products.map((lp: any) => {
-          const qty = Number(lp.quantity || 1);
-          const rate = Number(lp.unitPrice || lp.variant?.sellingPrice || lp.product?.sellingPrice || 0);
-          const taxable = qty * rate;
-          const tax = taxable * 0.18;
-          return {
-            productId: lp.productId,
-            variantId: lp.variantId || undefined,
-            variant: lp.variant || undefined,
-            productCodeSnapshot: lp.product?.productCode || 'PROD',
-            productNameSnapshot: lp.variant
-              ? `${lp.product?.productName || 'Product'} - ${lp.variant.packLabel}`
-              : lp.product?.productName || 'Product',
-            quantity: qty,
-            unit: lp.unit || lp.variant?.packUnit || lp.product?.baseUnit || 'KG',
-            unitRate: rate,
-            discountPercent: 0,
-            discountAmount: 0,
-            taxRate: 18,
-            taxableAmount: taxable,
-            taxAmount: tax,
-            totalAmount: taxable + tax,
-            product: lp.product
-          };
-        });
-        setItems(leadItems);
-      } else {
-        // Fallback default row
-        setItems([
-          {
-            productNameSnapshot: initialLead.interestedIn || 'Industrial Product',
-            quantity: 1,
-            unit: 'KG',
-            unitRate: Number(initialLead.expectedOrderValue || 0),
-            discountPercent: 0,
-            taxRate: 18,
-            taxableAmount: Number(initialLead.expectedOrderValue || 0),
-            taxAmount: Number(initialLead.expectedOrderValue || 0) * 0.18,
-            totalAmount: Number(initialLead.expectedOrderValue || 0) * 1.18
-          }
-        ]);
-      }
+      // Seed one editable item row when converting/creating from a lead
+      setItems([
+        {
+          productNameSnapshot: initialLead.requirementDetails || '',
+          quantity: 1,
+          unit: 'KG',
+          unitRate: 0,
+          discountPercent: 0,
+          taxRate: 18,
+          taxableAmount: 0,
+          taxAmount: 0,
+          totalAmount: 0
+        }
+      ]);
       setCreatedOrderResult(null);
     } else if (orderToEdit) {
       // Editing existing order
@@ -237,12 +199,9 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({
       if (orderToEdit.items && orderToEdit.items.length > 0) {
         setItems(
           orderToEdit.items.map((it: any) => ({
-            productId: it.productId,
-            variantId: it.variantId || undefined,
-            variant: it.variant || undefined,
             itemId: it.itemId,
-            productCodeSnapshot: it.productCodeSnapshot || it.product?.productCode || 'PROD',
-            productNameSnapshot: it.productNameSnapshot || it.product?.productName || 'Product',
+            productCodeSnapshot: it.productCodeSnapshot || '',
+            productNameSnapshot: it.productNameSnapshot || 'Product',
             quantity: Number(it.quantity || 1),
             baseQuantity: it.baseQuantity !== undefined ? Number(it.baseQuantity) : undefined,
             unit: it.unit || 'KG',
@@ -363,42 +322,6 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({
     setItems((prev) => {
       const updated = [...prev];
       const cur = { ...updated[index], [field]: value };
-
-      // If productId changed, load product details
-      if (field === 'productId') {
-        const prod = products.find((p: any) => p.id === value);
-        if (prod) {
-          cur.productId = prod.id;
-          cur.variantId = undefined;
-          cur.variant = undefined;
-          cur.itemId = prod.itemId || undefined;
-          cur.productCodeSnapshot = prod.productCode;
-          cur.productNameSnapshot = prod.productName;
-          cur.unit = prod.baseUnit || 'KG';
-          cur.unitRate = Number(prod.sellingPrice || 0);
-          cur.product = prod;
-        }
-      }
-
-      // If variantId changed, apply Pack Size + Packaging Pricing (or reset to Loose base unit)
-      if (field === 'variantId') {
-        const prod = products.find((p: any) => p.id === cur.productId) || cur.product;
-        const variants = prod?.variants || [];
-        const variant = variants.find((v: any) => v.id === value);
-        if (variant && prod) {
-          cur.variantId = variant.id;
-          cur.variant = variant;
-          cur.unit = variant.packUnit || 'PACK';
-          cur.unitRate = Number(variant.sellingPrice || 0);
-          cur.productNameSnapshot = `${prod.productName} - ${variant.packLabel}`;
-        } else if (prod) {
-          cur.variantId = undefined;
-          cur.variant = undefined;
-          cur.unit = prod.baseUnit || 'KG';
-          cur.unitRate = Number(prod.sellingPrice || 0);
-          cur.productNameSnapshot = prod.productName;
-        }
-      }
 
       // Calculations
       const qty = Number(cur.quantity) || 0;
@@ -625,10 +548,9 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({
       packagingCharges: Number(packagingCharges || 0),
 
       items: items.map((it) => ({
-        productId: it.productId || undefined,
-        variantId: it.variantId || undefined,
-        productCodeSnapshot: it.productCodeSnapshot || it.product?.productCode || undefined,
-        productNameSnapshot: it.productNameSnapshot || it.product?.productName || 'Product Item',
+        itemId: it.itemId || undefined,
+        productCodeSnapshot: it.productCodeSnapshot || undefined,
+        productNameSnapshot: it.productNameSnapshot || 'Product Item',
         quantity: Number(it.quantity),
         unit: it.unit || 'KG',
         unitRate: Number(it.unitRate),
@@ -952,97 +874,22 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({
                         <td className="p-2 border-r border-slate-200 text-center font-bold text-slate-400">
                           {idx + 1}
                         </td>
-                        <td className="p-2 border-r border-slate-200">
-                          <select
-                            value={item.productId || ''}
-                            onChange={(e) => handleItemChange(idx, 'productId', e.target.value)}
-                            className="w-full text-xs p-1 bg-white border border-slate-300 rounded-none mb-1 focus:outline-none focus:border-blue-500"
-                          >
-                            <option value="">-- Custom / Select Product --</option>
-                            {products.map((p: any) => (
-                              <option key={p.id} value={p.id}>
-                                {p.brand ? `[${p.brand}] ` : ''}{p.productName} ({p.productCode}) — Stock: {Number(p.availableStock ?? p.currentStock ?? 0)} {p.baseUnit || 'KG'}
-                              </option>
-                            ))}
-                          </select>
-
-                          {(() => {
-                            const matchedProd = products.find((p: any) => p.id === item.productId);
-                            const variants = (matchedProd?.variants || []).filter((v: any) => v.isActive !== false);
-                            if (!matchedProd || variants.length === 0) return null;
-                            return (
-                              <select
-                                value={item.variantId || ''}
-                                onChange={(e) => handleItemChange(idx, 'variantId', e.target.value)}
-                                className="w-full text-[11px] p-1 bg-indigo-50/70 border border-indigo-200 rounded-none mb-1 font-semibold text-indigo-900 focus:outline-none focus:border-indigo-500"
-                              >
-                                <option value="">
-                                  Loose / Bulk ({matchedProd.baseUnit || 'KG'}) — ₹{Number(matchedProd.sellingPrice || 0).toFixed(2)}/{matchedProd.baseUnit || 'KG'}
-                                </option>
-                                {variants.map((v: any) => (
-                                  <option key={v.id} value={v.id}>
-                                    {v.sku ? `[${v.sku}] ` : ''}{v.packLabel} ({Number(v.packWeight).toFixed(3)} {matchedProd.baseUnit || 'KG'}) — ₹{Number(v.sellingPrice).toFixed(2)}/{v.packUnit || 'PACK'}
-                                  </option>
-                                ))}
-                              </select>
-                            );
-                          })()}
-
+                        <td className="p-2 border-r border-slate-200 space-y-1">
                           <input
                             type="text"
                             required
                             value={item.productNameSnapshot}
                             onChange={(e) => handleItemChange(idx, 'productNameSnapshot', e.target.value)}
-                            placeholder="Product description / item name"
-                            className="w-full text-xs p-1 border border-slate-200 rounded-none"
+                            placeholder="Enter product / item name..."
+                            className="w-full text-xs p-1.5 border border-slate-300 rounded-none focus:outline-none focus:border-blue-500 font-medium"
                           />
-                          {(() => {
-                            const matchedProd = products.find((p: any) => p.id === item.productId);
-                            if (!matchedProd) return null;
-                            const baseU = (matchedProd.baseUnit || 'KG').toUpperCase();
-                            const itemU = (item.unit || baseU).toUpperCase();
-                            const variants = matchedProd.variants || [];
-                            const matchedVariant = variants.find((v: any) => v.id === item.variantId) || item.variant;
-                            const qty = Number(item.quantity || 0);
-                            const equivBaseQty = matchedVariant
-                              ? qty * Number(matchedVariant.packWeight || 0)
-                              : baseU === 'KG' && ['GM', 'GRAM', 'G'].includes(itemU)
-                              ? qty / 1000
-                              : baseU === 'LITRE' && itemU === 'ML'
-                              ? qty / 1000
-                              : qty;
-                            const avail = Number(matchedProd.availableStock ?? matchedProd.currentStock ?? 0);
-                            const ok = avail >= equivBaseQty;
-
-                            return (
-                              <div className="mt-1 flex flex-wrap items-center gap-1">
-                                <span
-                                  className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 border ${
-                                    ok
-                                      ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                                      : 'text-amber-700 bg-amber-50 border-amber-200'
-                                  }`}
-                                >
-                                  {matchedVariant || itemU !== baseU
-                                    ? `Weight: ${equivBaseQty.toFixed(3)} ${baseU} • `
-                                    : ''}
-                                  {ok
-                                    ? `In Stock: ${avail} ${baseU}`
-                                    : `Low Stock: ${avail} ${baseU} (Need ${equivBaseQty.toFixed(3)})`}
-                                </span>
-                                {matchedVariant?.sku && (
-                                  <span className="inline-block text-[10px] font-mono font-semibold px-1.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                    SKU: {matchedVariant.sku}
-                                  </span>
-                                )}
-                              </div>
-                            );
-                          })()}
-                          {item.product?.recipes && item.product.recipes.length > 0 && (
-                            <span className="inline-block mt-1 text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.2 border border-emerald-200">
-                              Recipe / BOM Configured
-                            </span>
-                          )}
+                          <input
+                            type="text"
+                            value={item.productCodeSnapshot || ''}
+                            onChange={(e) => handleItemChange(idx, 'productCodeSnapshot', e.target.value)}
+                            placeholder="Code / SKU (optional)"
+                            className="w-full text-[11px] p-1 border border-slate-200 rounded-none font-mono text-slate-600 focus:outline-none focus:border-blue-500"
+                          />
                         </td>
                         <td className="p-2 border-r border-slate-200">
                           <input

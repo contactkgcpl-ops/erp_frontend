@@ -17,10 +17,7 @@ export interface Lead {
   email?: string;
   alternatePhone?: string;
   source: string;
-  interestedIn?: string;
   requirementDetails?: string;
-  estimatedBudget: number | string;
-  expectedOrderValue: number | string;
   expectedClosingDate?: string;
   priority: 'LOW' | 'MEDIUM' | 'HIGH';
   status: 'NEW' | 'CONTACTED' | 'ONGOING' | 'QUALIFIED' | 'PROPOSAL_SENT' | 'NEGOTIATION' | 'CONVERTED' | 'LOST' | 'ON_HOLD';
@@ -31,6 +28,13 @@ export interface Lead {
     lastName: string;
     email?: string;
     phone?: string;
+  };
+  assignedById?: string;
+  assignedBy?: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    email?: string;
   };
   createdById?: string;
   createdBy?: {
@@ -68,61 +72,11 @@ export interface Lead {
   notes?: string;
   createdAt: string;
   updatedAt: string;
-  products?: LeadProductItem[];
-  productIds?: string[];
   followUps?: LeadFollowUp[];
   activities?: LeadActivity[];
   _count?: {
     followUps: number;
     quotations: number;
-  };
-}
-
-export interface LeadProductItem {
-  id?: string;
-  leadId?: string;
-  productId: string;
-  variantId?: string | null;
-  unit?: string;
-  quantity?: number;
-  unitPrice?: number;
-  totalAmount?: number;
-  variant?: {
-    id: string;
-    packLabel: string;
-    packWeight: number;
-    packUnit: string;
-    packagingCost: number;
-    sellingPrice: number;
-    sku?: string | null;
-  } | null;
-  product: {
-    id: string;
-    productCode: string;
-    productName: string;
-    brand?: string | null;
-    category: string;
-    baseUnit: string;
-    sellingPrice?: number;
-    rawMaterialCost?: number;
-    recipeStatus?: string;
-    variants?: Array<{
-      id: string;
-      packLabel: string;
-      packWeight: number;
-      packUnit: string;
-      packagingCost: number;
-      sellingPrice: number;
-      sku?: string | null;
-      rawMaterialCost?: number;
-      totalCost?: number;
-      isActive?: boolean;
-    }>;
-    recipes?: Array<{
-      id: string;
-      status: string;
-      recipeVersion: number;
-    }>;
   };
 }
 

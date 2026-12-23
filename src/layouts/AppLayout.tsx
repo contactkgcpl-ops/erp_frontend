@@ -12,7 +12,6 @@ import {
   Camera,
   Building2,
   ShieldCheck,
-  Boxes,
   ShoppingBag,
   ShoppingCart,
   PackageCheck,
@@ -75,11 +74,11 @@ export const AppLayout: React.FC = () => {
     { name: 'Leads', path: '/leads', icon: Users, permissionModule: 'CRM' },
     { name: 'Tasks', path: '/tasks', icon: CheckSquare },
     { name: 'Login & Sessions', path: '/sessions', icon: CalendarClock },
-    { name: 'Products', path: '/products', icon: Boxes, permissionModule: 'INVENTORY' },
     { name: 'Order', path: '/orders', icon: ShoppingBag, permissionModule: 'ORDERS' },
     { name: 'Purchase / Procurement', path: '/purchase', icon: ShoppingCart, permissionModule: 'PURCHASE' },
     { name: 'Inventory', path: '/inventory', icon: PackageCheck, permissionModule: 'INVENTORY' },
     { name: 'Other Expenses', path: '/expenses', icon: Receipt, permissionModule: 'FINANCE' },
+    { name: 'Users & Roles', path: '/users-roles', icon: ShieldCheck, permissionModule: 'SETTINGS' },
     { name: 'System Settings', path: '/settings', icon: Settings, permissionModule: 'SETTINGS' }
   ];
 
@@ -126,10 +125,10 @@ export const AppLayout: React.FC = () => {
     if (path.startsWith('/expenses')) return 'Other Expenses';
     if (path.startsWith('/purchase') || path.startsWith('/vendors') || path.startsWith('/suppliers')) return 'Purchase / Procurement';
     if (path.startsWith('/orders')) return 'Order';
-    if (path.startsWith('/products')) return 'Products';
     if (path.startsWith('/tasks')) return 'Tasks';
     if (path.startsWith('/sessions')) return 'Login & Sessions';
     if (path.startsWith('/crm') || path.startsWith('/leads')) return 'Leads';
+    if (path.startsWith('/users-roles')) return 'Users & Roles';
     if (path.startsWith('/settings')) return 'System Settings';
     return 'Dashboard';
   };

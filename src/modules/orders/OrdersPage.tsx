@@ -560,7 +560,7 @@ export const OrdersPage: React.FC = () => {
                       <td className="px-4 py-3 max-w-xs">
                         <p className="font-semibold text-slate-800 truncate">
                           {order.items && order.items.length > 0
-                            ? order.items.map((it) => it.productNameSnapshot || it.product?.productName).join(', ')
+                            ? order.items.map((it) => it.productNameSnapshot).join(', ')
                             : 'Order items'}
                         </p>
                         <p className="text-[10px] text-slate-400">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+  import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -70,16 +70,8 @@ export const CRMPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Page Title & Module Navigation */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight flex items-center space-x-2">
-            <Users className="w-5 h-5 text-blue-600" />
-            <span>Leads</span>
-          </h1>
-        </div>
-
-        {/* Module Sub-Navigation Pills: Leads & Follow-ups */}
+      {/* Module Sub-Navigation Pills: Leads & Follow-ups */}
+      <div className="flex items-center justify-end">
         <div className="flex items-center space-x-1.5 p-1 bg-slate-100 rounded-none text-xs font-semibold">
           <button
             onClick={() => handleTabChange('leads')}

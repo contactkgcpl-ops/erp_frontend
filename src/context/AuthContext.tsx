@@ -117,6 +117,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     verifyAuth();
   }, [refreshProfile]);
 
+  useEffect(() => {
+    let lastSync = Date.now();
+    const handleFocus = () => {
+      if (!localStorage.getItem(AUTH_STORAGE_KEYS.token)) return;
+      if (Date.now() - lastSync < 20_000) return;
+      lastSync = Date.now();
+      refreshProfile().catch(() => {});
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [refreshProfile]);
+
   const login = (newToken: string, newUser: User, meta?: LoginSessionMeta) => {
     localStorage.setItem(AUTH_STORAGE_KEYS.token, newToken);
     localStorage.setItem(AUTH_STORAGE_KEYS.user, JSON.stringify(newUser));

@@ -318,23 +318,37 @@ export const PurchaseRequisitionsTab: React.FC<PurchaseRequisitionsTabProps> = (
                 <div className="space-y-2">
                   {formData.items.map((row, idx) => (
                     <div key={idx} className="p-2.5 bg-slate-50 border border-slate-200 grid grid-cols-12 gap-2 items-center">
-                      <div className="col-span-6">
-                        <select
+                      <div className="col-span-5">
+                        <input
+                          type="text"
                           required
-                          value={row.itemId}
-                          onChange={(e) => handleItemSelect(idx, e.target.value)}
-                          className="w-full p-1.5 border border-slate-300 bg-white text-xs"
-                        >
-                          <option value="">-- Select Material / SKU --</option>
-                          {items.map((i: any) => (
-                            <option key={i.id} value={i.id}>{i.name} ({i.itemCode})</option>
-                          ))}
-                        </select>
+                          placeholder="Material / Product name..."
+                          value={row.productName}
+                          onChange={(e) => {
+                            const updated = [...formData.items];
+                            updated[idx].productName = e.target.value;
+                            setFormData({ ...formData, items: updated });
+                          }}
+                          className="w-full p-1.5 border border-slate-300 bg-white text-xs font-medium"
+                        />
                       </div>
-                      <div className="col-span-3">
+                      <div className="col-span-2">
+                        <input
+                          type="text"
+                          placeholder="Code"
+                          value={row.productCode}
+                          onChange={(e) => {
+                            const updated = [...formData.items];
+                            updated[idx].productCode = e.target.value;
+                            setFormData({ ...formData, items: updated });
+                          }}
+                          className="w-full p-1.5 border border-slate-300 bg-white text-xs font-mono"
+                        />
+                      </div>
+                      <div className="col-span-2">
                         <input
                           type="number"
-                          placeholder="Quantity"
+                          placeholder="Qty"
                           value={row.quantity}
                           onChange={(e) => {
                             const updated = [...formData.items];
@@ -345,7 +359,17 @@ export const PurchaseRequisitionsTab: React.FC<PurchaseRequisitionsTabProps> = (
                         />
                       </div>
                       <div className="col-span-2">
-                        <span className="font-bold text-slate-700">{row.unit}</span>
+                        <input
+                          type="text"
+                          placeholder="KG"
+                          value={row.unit}
+                          onChange={(e) => {
+                            const updated = [...formData.items];
+                            updated[idx].unit = e.target.value;
+                            setFormData({ ...formData, items: updated });
+                          }}
+                          className="w-full p-1.5 border border-slate-300 bg-white text-xs font-bold uppercase text-center"
+                        />
                       </div>
                       <div className="col-span-1 text-right">
                         {formData.items.length > 1 && (

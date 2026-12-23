@@ -36,7 +36,6 @@ export const DispatchOrderModal: React.FC<DispatchOrderModalProps> = ({
     Array<{
       salesOrderItemId?: string;
       itemId?: string | null;
-      productId?: string | null;
       productName: string;
       productCode: string;
       unit: string;
@@ -72,10 +71,9 @@ export const DispatchOrderModal: React.FC<DispatchOrderModalProps> = ({
       const avail = Number(it.stockInfo?.availableStock ?? it.stockInfo?.totalStock ?? 0);
       const batches = it.stockInfo?.batches || [];
       const unit = it.unit || 'KG';
-      const baseUnit = it.stockInfo?.baseUnit || it.product?.baseUnit || unit;
-      const packWeightPerUnit = it.variant?.packWeight
-        ? Number(it.variant.packWeight)
-        : baseUnit.toUpperCase() === 'KG' && ['GM', 'GRAM', 'G'].includes(unit.toUpperCase())
+      const baseUnit = it.stockInfo?.baseUnit || unit;
+      const packWeightPerUnit =
+        baseUnit.toUpperCase() === 'KG' && ['GM', 'GRAM', 'G'].includes(unit.toUpperCase())
         ? 0.001
         : baseUnit.toUpperCase() === 'LITRE' && unit.toUpperCase() === 'ML'
         ? 0.001
@@ -83,9 +81,8 @@ export const DispatchOrderModal: React.FC<DispatchOrderModalProps> = ({
       return {
         salesOrderItemId: it.id,
         itemId: it.itemId || it.stockInfo?.itemId || null,
-        productId: it.productId || null,
-        productName: it.productNameSnapshot || it.product?.productName || 'Product',
-        productCode: it.productCodeSnapshot || it.product?.productCode || 'SKU',
+        productName: it.productNameSnapshot || 'Product',
+        productCode: it.productCodeSnapshot || 'SKU',
         unit,
         baseUnit,
         packWeightPerUnit,
@@ -169,7 +166,6 @@ export const DispatchOrderModal: React.FC<DispatchOrderModalProps> = ({
       items: activeItems.map((it) => ({
         salesOrderItemId: it.salesOrderItemId,
         itemId: it.itemId || undefined,
-        productId: it.productId || undefined,
         productName: it.productName,
         unit: it.unit,
         batchId: it.batchId || undefined,
