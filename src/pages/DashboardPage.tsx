@@ -2,33 +2,22 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, Link } from 'react-router-dom';
 import {
-  TrendingUp,
-  TrendingDown,
   ShoppingCart,
   DollarSign,
   PackageCheck,
   Receipt,
   Download,
-  Calendar,
-  AlertTriangle,
-  ArrowUpRight,
-  ArrowDownRight,
-  Layers,
-  Percent,
-  CheckCircle2,
-  PieChart as PieChartIcon,
-  BarChart3,
   Boxes,
   Warehouse,
-  HelpCircle,
   Loader2,
   RefreshCw,
-  ExternalLink
+  ExternalLink,
+  Users,
+  CheckCircle2,
+  Clock
 } from 'lucide-react';
 import {
   ResponsiveContainer,
-  ComposedChart,
-  Line,
   BarChart,
   Bar,
   PieChart,
@@ -57,8 +46,8 @@ export const DashboardPage: React.FC = () => {
     { id: 'THIS_MONTH', label: 'This Month' },
     { id: 'LAST_MONTH', label: 'Last Month' },
     { id: 'LAST_3_MONTHS', label: 'Last 3 Months' },
-    { id: 'THIS_QUARTER', label: 'This Quarter' },
     { id: 'THIS_FINANCIAL_YEAR', label: 'Financial Year' },
+    { id: 'ALL_TIME', label: 'All Time' },
     { id: 'CUSTOM', label: 'Custom Range' }
   ];
 
@@ -70,7 +59,7 @@ export const DashboardPage: React.FC = () => {
   }
 
   const { data, isLoading, refetch, isFetching } = useQuery({
-    queryKey: ['businessProfitLoss', datePreset, customStart, customEnd],
+    queryKey: ['dashboardAnalytics', datePreset, customStart, customEnd],
     queryFn: async () => {
       const res = await api.get(`/dashboard/profit-loss?${queryParams.toString()}`);
       return res.data.data;
@@ -79,19 +68,19 @@ export const DashboardPage: React.FC = () => {
 
   const handleExportCsv = () => {
     if (!data?.summaryTable) return;
-    const headers = ['Particulars', 'Amount (INR)', '% of Net Sales', 'Accounting Formula'];
+    const headers = ['Particulars', 'Amount (INR)', 'Details'];
     const rows = data.summaryTable.map((row: any) => [
       `"${row.particulars}"`,
       row.amount,
-      `${row.percentOfSales.toFixed(2)}%`,
-      `"${row.formula}"`
+      `"${row.detail || ''}"`
     ]);
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r: any) => r.join(','))].join('\n');
+    const csvContent =
+      'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r: any) => r.join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Business_PL_Report_${datePreset}.csv`);
+    link.setAttribute('download', `Dashboard_Summary_${datePreset}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -101,32 +90,41 @@ export const DashboardPage: React.FC = () => {
     return (
       <div className="h-96 flex flex-col items-center justify-center space-y-3">
         <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
-        <p className="text-xs text-slate-500 font-medium">Computing real-time Profit & Loss metrics...</p>
+        <p className="text-xs text-slate-500 font-medium">Loading live sales, inquiry, purchase &amp; stock analytics...</p>
       </div>
     );
   }
 
   const kpi = data?.kpi || {
     totalSales: 0,
-    totalGrossSales: 0,
-    invoicedSales: 0,
-    realizedCashPayments: 0,
+    totalNetSales: 0,
+    totalOrdersCount: 0,
+    orderPaidAmount: 0,
+    orderPendingAmount: 0,
+    confirmedOrdersCount: 0,
+    confirmedOrdersTotal: 0,
+    confirmedPaidAmount: 0,
+    confirmedPendingAmount: 0,
+    pendingApprovalCount: 0,
+    pendingApprovalTotal: 0,
+    totalInquiries: 0,
+    convertedInquiries: 0,
+    activeInquiries: 0,
+    lostInquiries: 0,
     totalPurchase: 0,
+    totalPurchaseCount: 0,
     receivedPurchaseValue: 0,
-    cogs: 0,
-    grossProfit: 0,
     otherExpenses: 0,
-    netProfit: 0,
-    grossProfitMargin: 0,
-    netProfitMargin: 0
+    expensesCount: 0,
+    inventoryValue: 0,
+    inventoryQty: 0
   };
 
   const graphs = data?.graphs || {
     monthlySalesVsPurchase: [],
-    grossVsNetProfit: [],
     expenseBreakdown: [],
-    productProfits: [],
-    monthlyPerformance: [],
+    productSales: [],
+    staffPerformance: [],
     inventoryValuation: {
       currentStockQty: 0,
       currentStockValuation: 0,
@@ -135,14 +133,16 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
-  const summaryTable = data?.summaryTable || [];
+  const productSales: any[] = graphs.productSales || [];
+  const summaryTable: any[] = data?.summaryTable || [];
+  const collectionPercent =
+    kpi.totalSales > 0 ? Math.min(100, Math.round((Number(kpi.orderPaidAmount || 0) / Number(kpi.totalSales)) * 100)) : 0;
 
   return (
     <div className="space-y-6 pb-12">
       {/* 1. Date Range Filter & Actions Bar */}
       <div className="bg-white border border-slate-200 p-3 shadow-2xs">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          {/* Date Filter Tabs */}
           <div className="flex flex-wrap items-center gap-1.5">
             {datePresets.map((preset) => (
               <button
@@ -177,7 +177,6 @@ export const DashboardPage: React.FC = () => {
             )}
           </div>
 
-          {/* Action Buttons */}
           <div className="flex items-center space-x-2 self-end sm:self-auto">
             <button
               onClick={() => refetch()}
@@ -194,22 +193,22 @@ export const DashboardPage: React.FC = () => {
               className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center space-x-1.5 shadow-2xs transition-colors"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Export P&L Report</span>
+              <span>Export Summary</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* 2. Primary 8 KPI Cards */}
+      {/* 2. Primary 8 Business KPI Cards (No Sold Product Cost / No Profit / No Margin) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1: Total Net Sales */}
+        {/* Card 1: Total Sales */}
         <div
           onClick={() => navigate('/orders')}
           className="bg-white border border-slate-200 p-4 shadow-2xs hover:border-blue-400 transition-all cursor-pointer group"
         >
           <div className="flex items-center justify-between text-slate-500 mb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Total Net Sales</span>
-            <div className="p-1.5 rounded-none bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white transition-colors">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Total Sales</span>
+            <div className="p-1.5 bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white transition-colors">
               <DollarSign className="w-4 h-4" />
             </div>
           </div>
@@ -217,58 +216,103 @@ export const DashboardPage: React.FC = () => {
             ₹{Number(kpi.totalSales).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </div>
           <div className="mt-2 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
-            <span>Sales of products sold (excl. GST)</span>
-            <span className="font-semibold text-slate-700">Realized: ₹{Number(kpi.realizedCashPayments).toLocaleString('en-IN')}</span>
+            <span>{kpi.totalOrdersCount} Active Orders</span>
+            <span className="font-semibold text-slate-700">{kpi.pendingApprovalCount} Pending Approval</span>
           </div>
         </div>
 
-        {/* Card 2: Sold Products Cost (COGS) */}
+        {/* Card 2: Confirmed Orders Amount */}
         <div
-          onClick={() => navigate('/inventory')}
-          className="bg-white border border-slate-200 p-4 shadow-2xs hover:border-amber-400 transition-all cursor-pointer group"
+          onClick={() => navigate('/orders')}
+          className="bg-white border border-slate-200 p-4 shadow-2xs hover:border-emerald-400 transition-all cursor-pointer group"
         >
           <div className="flex items-center justify-between text-slate-500 mb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Sold Products Cost (COGS)</span>
-            <div className="p-1.5 rounded-none bg-amber-50 text-amber-600 group-hover:bg-amber-600 group-hover:text-white transition-colors">
-              <Boxes className="w-4 h-4" />
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Order Confirm Amount</span>
+            <div className="p-1.5 bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
+              <CheckCircle2 className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-black text-slate-900 tracking-tight">
-            ₹{Number(kpi.cogs).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+          <div className="text-2xl font-black text-emerald-700 tracking-tight">
+            ₹{Number(kpi.confirmedOrdersTotal).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </div>
           <div className="mt-2 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
-            <span>Mfg/Purchase Bhav of sold items</span>
-            <span className="font-semibold text-slate-700">
-              {kpi.totalSales > 0 ? ((kpi.cogs / kpi.totalSales) * 100).toFixed(1) : 0}% of Sales
+            <span>{kpi.confirmedOrdersCount} Confirmed Orders</span>
+            <span className="font-semibold text-emerald-700">
+              Recd: ₹{Number(kpi.confirmedPaidAmount).toLocaleString('en-IN')}
             </span>
           </div>
         </div>
 
-        {/* Card 3: Gross Profit */}
-        <div className="bg-white border border-slate-200 p-4 shadow-2xs">
+        {/* Card 3: Order Payment Received vs Pending */}
+        <div
+          onClick={() => navigate('/orders')}
+          className="bg-white border border-slate-200 p-4 shadow-2xs hover:border-amber-400 transition-all cursor-pointer group"
+        >
           <div className="flex items-center justify-between text-slate-500 mb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Gross Profit</span>
-            <div className="p-1.5 rounded-none bg-emerald-50 text-emerald-600">
-              <TrendingUp className="w-4 h-4" />
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              Order Pending Amount
+            </span>
+            <div className="p-1.5 bg-amber-50 text-amber-600 group-hover:bg-amber-600 group-hover:text-white transition-colors">
+              <Clock className="w-4 h-4" />
             </div>
           </div>
-          <div className={`text-2xl font-black tracking-tight ${kpi.grossProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-            ₹{Number(kpi.grossProfit).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+          <div className="text-2xl font-black text-rose-700 tracking-tight">
+            ₹{Number(kpi.orderPendingAmount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </div>
           <div className="mt-2 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
-            <span>Net Sales - Sold Products Cost</span>
-            <span className="font-bold text-emerald-700">{kpi.grossProfitMargin}% Margin</span>
+            <span>Confirmed Pending: ₹{Number(kpi.confirmedPendingAmount).toLocaleString('en-IN')}</span>
+            <span className="font-semibold text-emerald-700">{collectionPercent}% Recd</span>
           </div>
         </div>
 
-        {/* Card 4: Other Operating Expenses */}
+        {/* Card 4: Total Inquiries (Leads) */}
+        <div
+          onClick={() => navigate('/leads')}
+          className="bg-white border border-slate-200 p-4 shadow-2xs hover:border-indigo-400 transition-all cursor-pointer group"
+        >
+          <div className="flex items-center justify-between text-slate-500 mb-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Total Inquiries (Leads)</span>
+            <div className="p-1.5 bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
+              <Users className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-black text-slate-900 tracking-tight">
+            {Number(kpi.totalInquiries).toLocaleString('en-IN')}
+          </div>
+          <div className="mt-2 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
+            <span className="text-emerald-700 font-semibold">{kpi.convertedInquiries} Converted</span>
+            <span>{kpi.activeInquiries} Active • {kpi.lostInquiries} Lost</span>
+          </div>
+        </div>
+
+        {/* Card 5: Total Purchase */}
+        <div
+          onClick={() => navigate('/purchase')}
+          className="bg-white border border-slate-200 p-4 shadow-2xs hover:border-purple-400 transition-all cursor-pointer group"
+        >
+          <div className="flex items-center justify-between text-slate-500 mb-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Total Purchase</span>
+            <div className="p-1.5 bg-purple-50 text-purple-600 group-hover:bg-purple-600 group-hover:text-white transition-colors">
+              <ShoppingCart className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-black text-slate-900 tracking-tight">
+            ₹{Number(kpi.totalPurchase).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+          </div>
+          <div className="mt-2 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
+            <span>{kpi.totalPurchaseCount} Purchase Orders</span>
+            <span className="font-semibold text-slate-700">GRN: ₹{Number(kpi.receivedPurchaseValue).toLocaleString('en-IN')}</span>
+          </div>
+        </div>
+
+        {/* Card 6: Other Expenses */}
         <div
           onClick={() => navigate('/expenses')}
-          className="bg-white border border-slate-200 p-4 shadow-2xs hover:border-blue-400 transition-all cursor-pointer group"
+          className="bg-white border border-slate-200 p-4 shadow-2xs hover:border-rose-400 transition-all cursor-pointer group"
         >
           <div className="flex items-center justify-between text-slate-500 mb-1">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Other Expenses</span>
-            <div className="p-1.5 rounded-none bg-rose-50 text-rose-600 group-hover:bg-rose-600 group-hover:text-white transition-colors">
+            <div className="p-1.5 bg-rose-50 text-rose-600 group-hover:bg-rose-600 group-hover:text-white transition-colors">
               <Receipt className="w-4 h-4" />
             </div>
           </div>
@@ -276,40 +320,19 @@ export const DashboardPage: React.FC = () => {
             ₹{Number(kpi.otherExpenses).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </div>
           <div className="mt-2 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
-            <span>Salaries, rent & utilities</span>
-            <span className="font-semibold text-slate-700">
-              {kpi.totalSales > 0 ? ((kpi.otherExpenses / kpi.totalSales) * 100).toFixed(1) : 0}% of Sales
-            </span>
+            <span>Operational overheads</span>
+            <span className="font-semibold text-slate-700">{kpi.expensesCount} Entries</span>
           </div>
         </div>
 
-        {/* Card 5: Net Profit */}
-        <div className="bg-white border border-slate-200 p-4 shadow-2xs">
-          <div className="flex items-center justify-between text-slate-500 mb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Net Profit</span>
-            <div className={`p-1.5 rounded-none ${kpi.netProfit >= 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>
-              {kpi.netProfit >= 0 ? <ArrowUpRight className="w-4 h-4" /> : <ArrowDownRight className="w-4 h-4" />}
-            </div>
-          </div>
-          <div className={`text-2xl font-black tracking-tight ${kpi.netProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-            ₹{Number(kpi.netProfit).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-          </div>
-          <div className="mt-2 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
-            <span>Gross Profit - Other Expenses</span>
-            <span className={`font-bold ${kpi.netProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-              {kpi.netProfitMargin}% Net
-            </span>
-          </div>
-        </div>
-
-        {/* Card 6: Unsold Stock in Inventory (Preserved Asset) */}
+        {/* Card 7: Inventory Valuation */}
         <div
           onClick={() => navigate('/inventory')}
-          className="bg-white border border-slate-200 p-4 shadow-2xs hover:border-indigo-400 transition-all cursor-pointer group"
+          className="bg-white border border-slate-200 p-4 shadow-2xs hover:border-sky-400 transition-all cursor-pointer group"
         >
           <div className="flex items-center justify-between text-slate-500 mb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Unsold Stock In Inventory</span>
-            <div className="p-1.5 rounded-none bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Inventory Stock Value</span>
+            <div className="p-1.5 bg-sky-50 text-sky-600 group-hover:bg-sky-600 group-hover:text-white transition-colors">
               <Warehouse className="w-4 h-4" />
             </div>
           </div>
@@ -317,234 +340,193 @@ export const DashboardPage: React.FC = () => {
             ₹{Number(graphs.inventoryValuation?.currentStockValuation || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </div>
           <div className="mt-2 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
-            <span>Safe in Warehouse (Not expensed)</span>
-            <span className="font-semibold text-slate-700">{graphs.inventoryValuation?.currentStockQty || 0} Units</span>
-          </div>
-        </div>
-
-        {/* Card 7: Gross Profit Margin % */}
-        <div className="bg-white border border-slate-200 p-4 shadow-2xs">
-          <div className="flex items-center justify-between text-slate-500 mb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Gross Margin</span>
-            <div className="p-1.5 rounded-none bg-sky-50 text-sky-600">
-              <Percent className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-black text-sky-700 tracking-tight">
-            {kpi.grossProfitMargin}%
-          </div>
-          <div className="mt-2 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
-            <span>Gross Profit / Sales * 100</span>
-            <span className="font-semibold text-slate-700">&ge; 20.0% Target</span>
-          </div>
-        </div>
-
-        {/* Card 8: Net Profit Margin % */}
-        <div className="bg-white border border-slate-200 p-4 shadow-2xs">
-          <div className="flex items-center justify-between text-slate-500 mb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Net Margin</span>
-            <div className={`p-1.5 rounded-none ${kpi.netProfitMargin >= 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>
-              <CheckCircle2 className="w-4 h-4" />
-            </div>
-          </div>
-          <div className={`text-2xl font-black tracking-tight ${kpi.netProfitMargin >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-            {kpi.netProfitMargin}%
-          </div>
-          <div className="mt-2 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
-            <span>Net Profit / Sales * 100</span>
-            <span className={`font-semibold ${kpi.netProfitMargin >= 10 ? 'text-emerald-600' : 'text-slate-700'}`}>
-              {kpi.netProfitMargin >= 10 ? 'Healthy' : kpi.netProfitMargin >= 0 ? 'Profitable' : 'Deficit'}
+            <span>{Number(graphs.inventoryValuation?.currentStockQty || 0).toLocaleString('en-IN')} Units</span>
+            <span className="font-semibold text-amber-700">
+              {graphs.inventoryValuation?.lowStockCount || 0} Low / {graphs.inventoryValuation?.outOfStockCount || 0} Out
             </span>
           </div>
         </div>
+
+        {/* Card 8: Total Payment Received Across All Orders */}
+        <div
+          onClick={() => navigate('/orders')}
+          className="bg-white border border-slate-200 p-4 shadow-2xs hover:border-emerald-400 transition-all cursor-pointer group"
+        >
+          <div className="flex items-center justify-between text-slate-500 mb-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Total Amount Received</span>
+            <div className="p-1.5 bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
+              <PackageCheck className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-black text-emerald-700 tracking-tight">
+            ₹{Number(kpi.orderPaidAmount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+          </div>
+          <div className="mt-2 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
+            <span>All Orders Payment Received</span>
+            <span className="font-semibold text-slate-700">{collectionPercent}% Collected</span>
+          </div>
+        </div>
       </div>
 
-      {/* 3. Recharts Visualizations Grid */}
+      {/* 3. Product-Wise Sales + Monthly Trend & Expense Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Graph 1: Gross Profit vs Net Profit Trend */}
-        <div className="bg-white border border-slate-200 p-4 shadow-2xs">
-          <div className="flex items-center justify-between mb-4">
+        {/* Product-Wise Sales Chart + Table */}
+        <div className="bg-white border border-slate-200 p-4 shadow-2xs space-y-4">
+          <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                Gross Profit vs Net Profit Trend
-              </h3>
-              <p className="text-[11px] text-slate-400">6-month profitability trajectory</p>
+              <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">Product-Wise Sales</h3>
+              <p className="text-[11px] text-slate-400">Quantity sold &amp; sales revenue per product</p>
             </div>
-          </div>
-
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={graphs.grossVsNetProfit || []}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                <YAxis
-                  tick={{ fontSize: 11 }}
-                  tickFormatter={(v) => `₹${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`}
-                />
-                <Tooltip formatter={(val: any) => [`₹${Number(val).toLocaleString('en-IN')}`, '']} />
-                <Legend wrapperStyle={{ fontSize: '11px' }} />
-                <Bar dataKey="grossProfit" name="Gross Profit" fill="#10b981" radius={[3, 3, 0, 0]} />
-                <Line type="monotone" dataKey="netProfit" name="Net Profit" stroke="#0ea5e9" strokeWidth={2.5} dot={{ r: 3 }} />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Graph 2: Operating Expenses Breakdown */}
-        <div className="bg-white border border-slate-200 p-4 shadow-2xs">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                Operating Expenses Breakdown
-              </h3>
-              <p className="text-[11px] text-slate-400">Head-wise operational overheads</p>
-            </div>
-            <Link to="/expenses" className="text-blue-600 hover:underline text-[11px] font-semibold flex items-center">
-              <span>View All</span>
+            <Link to="/orders" className="text-blue-600 hover:underline text-[11px] font-semibold flex items-center">
+              <span>Orders</span>
               <ExternalLink className="w-3 h-3 ml-1" />
             </Link>
           </div>
 
-          <div className="h-64 flex flex-col justify-center">
-            {graphs.expenseBreakdown && graphs.expenseBreakdown.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={graphs.expenseBreakdown}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="45%"
-                    innerRadius={45}
-                    outerRadius={75}
-                    paddingAngle={3}
+          {productSales.length > 0 ? (
+            <>
+              <div className="h-56">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    layout="vertical"
+                    data={productSales.slice(0, 6)}
+                    margin={{ top: 0, right: 20, left: 20, bottom: 0 }}
                   >
-                    {graphs.expenseBreakdown.map((_: any, index: number) => (
-                      <Cell key={`cell-exp-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    formatter={(val: any) => [`₹${Number(val).toLocaleString('en-IN')}`, 'Amount']}
-                  />
-                  <Legend wrapperStyle={{ fontSize: '10px' }} />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="text-center text-slate-400 text-xs py-10">
-                <Receipt className="w-8 h-8 mx-auto text-slate-300 mb-2" />
-                <span>No expense data recorded in this period</span>
+                    <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
+                    <XAxis
+                      type="number"
+                      tick={{ fontSize: 10 }}
+                      tickFormatter={(v) => `₹${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`}
+                    />
+                    <YAxis type="category" dataKey="productName" tick={{ fontSize: 10 }} width={110} />
+                    <Tooltip
+                      formatter={(val: any) => [`₹${Number(val).toLocaleString('en-IN')}`, 'Sales Amount']}
+                    />
+                    <Bar dataKey="salesValue" name="Sales (₹)" fill="#3b82f6" radius={[0, 3, 3, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
-            )}
-          </div>
+
+              <div className="border-t border-slate-100 pt-2 overflow-x-auto max-h-56 overflow-y-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="bg-slate-50 text-[10px] uppercase text-slate-500 font-bold">
+                    <tr>
+                      <th className="p-2">Product</th>
+                      <th className="p-2 text-right">Qty Sold</th>
+                      <th className="p-2 text-center">Orders</th>
+                      <th className="p-2 text-right">Sales (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {productSales.map((p: any) => (
+                      <tr key={p.productId} className="hover:bg-slate-50">
+                        <td className="p-2 font-semibold text-slate-800">{p.productName}</td>
+                        <td className="p-2 text-right font-mono text-slate-700">
+                          {p.soldQuantity} {p.unit}
+                        </td>
+                        <td className="p-2 text-center font-mono text-slate-600">{p.orderCount}</td>
+                        <td className="p-2 text-right font-mono font-bold text-blue-700">
+                          ₹{Number(p.salesValue).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : (
+            <div className="text-center text-slate-400 text-xs py-16">
+              <Boxes className="w-8 h-8 mx-auto text-slate-300 mb-2" />
+              <span>No product sales recorded in this period</span>
+            </div>
+          )}
         </div>
 
-        {/* Graph 3: Top Products by Profitability */}
-        <div className="bg-white border border-slate-200 p-4 shadow-2xs">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                Top Products by Gross Profit
-              </h3>
-              <p className="text-[11px] text-slate-400">Contribution margin by product</p>
+        {/* Monthly Sales vs Purchase vs Expenses + Expense Breakdown */}
+        <div className="space-y-4">
+          <div className="bg-white border border-slate-200 p-4 shadow-2xs">
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                  Sales vs Purchase vs Other Expenses
+                </h3>
+                <p className="text-[11px] text-slate-400">Monthly volume comparison (last 6 months)</p>
+              </div>
             </div>
-            <Link to="/inventory" className="text-blue-600 hover:underline text-[11px] font-semibold flex items-center">
-              <span>Inventory</span>
-              <ExternalLink className="w-3 h-3 ml-1" />
-            </Link>
-          </div>
 
-          <div className="h-64">
-            {graphs.productProfits && graphs.productProfits.length > 0 ? (
+            <div className="h-56">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  layout="vertical"
-                  data={graphs.productProfits.slice(0, 5)}
-                  margin={{ top: 0, right: 20, left: 20, bottom: 0 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
-                  <XAxis
-                    type="number"
-                    tick={{ fontSize: 10 }}
+                <BarChart data={graphs.monthlySalesVsPurchase || []}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                  <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                  <YAxis
+                    tick={{ fontSize: 11 }}
                     tickFormatter={(v) => `₹${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`}
                   />
-                  <YAxis
-                    type="category"
-                    dataKey="productName"
-                    tick={{ fontSize: 10 }}
-                    width={90}
-                  />
-                  <Tooltip
-                    formatter={(val: any, name: any) => [
-                      name === 'grossProfit' ? `₹${Number(val).toLocaleString('en-IN')}` : val,
-                      'Gross Profit'
-                    ]}
-                  />
-                  <Bar dataKey="grossProfit" name="Gross Profit" fill="#3b82f6" radius={[0, 3, 3, 0]} />
+                  <Tooltip formatter={(val: any, name: any) => [`₹${Number(val).toLocaleString('en-IN')}`, name]} />
+                  <Legend wrapperStyle={{ fontSize: '11px' }} />
+                  <Bar dataKey="sales" name="Sales" fill="#2563eb" radius={[3, 3, 0, 0]} />
+                  <Bar dataKey="purchase" name="Purchase" fill="#8b5cf6" radius={[3, 3, 0, 0]} />
+                  <Bar dataKey="expenses" name="Other Expenses" fill="#f43f5e" radius={[3, 3, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
-            ) : (
-              <div className="text-center text-slate-400 text-xs py-10">
-                <Boxes className="w-8 h-8 mx-auto text-slate-300 mb-2" />
-                <span>No product sales recorded in this period</span>
-              </div>
-            )}
+            </div>
           </div>
-        </div>
 
-        {/* Card 4: Inventory Valuation & Stock Health */}
-        <div className="bg-white border border-slate-200 p-4 shadow-2xs flex flex-col justify-between">
-          <div>
+          <div className="bg-white border border-slate-200 p-4 shadow-2xs">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                Inventory Valuation & Health
-              </h3>
-              <Link to="/inventory" className="text-blue-600 hover:underline text-[11px] font-semibold flex items-center">
-                <span>Manage</span>
+              <div>
+                <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                  Other Expenses Breakdown
+                </h3>
+                <p className="text-[11px] text-slate-400">Category-wise operational expenses</p>
+              </div>
+              <Link to="/expenses" className="text-blue-600 hover:underline text-[11px] font-semibold flex items-center">
+                <span>View Expenses</span>
                 <ExternalLink className="w-3 h-3 ml-1" />
               </Link>
             </div>
-            <p className="text-[11px] text-slate-400">Usable physical stock assets based on FIFO batches</p>
 
-            <div className="mt-4 p-3 bg-slate-50 border border-slate-200">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                Current Stock Valuation
-              </span>
-              <div className="text-2xl font-black text-slate-900 tracking-tight mt-0.5">
-                ₹{Number(graphs.inventoryValuation?.currentStockValuation || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-              </div>
-              <p className="text-[11px] text-slate-500 mt-1">
-                Holding {Number(graphs.inventoryValuation?.currentStockQty || 0).toLocaleString('en-IN')} units in warehouse
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 mt-4">
-            <div className="p-2.5 bg-amber-50/70 border border-amber-200">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Low Stock Alerts</span>
-              <div className="text-lg font-black text-amber-900 mt-0.5">
-                {graphs.inventoryValuation?.lowStockCount || 0} Items
-              </div>
-              <p className="text-[10px] text-amber-700 mt-0.5">Below reorder point</p>
-            </div>
-
-            <div className="p-2.5 bg-rose-50/70 border border-rose-200">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700">Out of Stock</span>
-              <div className="text-lg font-black text-rose-900 mt-0.5">
-                {graphs.inventoryValuation?.outOfStockCount || 0} Items
-              </div>
-              <p className="text-[10px] text-rose-700 mt-0.5">Immediate PO needed</p>
+            <div className="h-48 flex flex-col justify-center">
+              {graphs.expenseBreakdown && graphs.expenseBreakdown.length > 0 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={graphs.expenseBreakdown}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="45%"
+                      innerRadius={40}
+                      outerRadius={68}
+                      paddingAngle={3}
+                    >
+                      {graphs.expenseBreakdown.map((_: any, index: number) => (
+                        <Cell key={`cell-exp-${index}`} fill={COLORS[index % COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(val: any) => [`₹${Number(val).toLocaleString('en-IN')}`, 'Amount']} />
+                    <Legend wrapperStyle={{ fontSize: '10px' }} />
+                  </PieChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="text-center text-slate-400 text-xs py-8">
+                  <Receipt className="w-7 h-7 mx-auto text-slate-300 mb-1.5" />
+                  <span>No expense data recorded in this period</span>
+                </div>
+              )}
             </div>
           </div>
         </div>
       </div>
 
-      {/* 5. Comprehensive Profit & Loss Summary Breakdown Table */}
+      {/* 5. Business Summary Table */}
       <div className="bg-white border border-slate-200 overflow-hidden shadow-2xs">
         <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
           <div>
-            <h2 className="font-bold text-sm text-slate-800">Financial Performance Statement (P&L Breakdown)</h2>
+            <h2 className="font-bold text-sm text-slate-800">Business Operations Summary</h2>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Standard accounting calculations distinguishing Net Sales, COGS, Gross Profit, and Operating Overheads.
+              Sales, Confirmed Order Payment Collection, Purchases, Other Expenses &amp; Inventory Stock overview
             </p>
           </div>
           <span className="text-xs text-slate-500 font-mono">Currency: INR (₹)</span>
@@ -554,57 +536,34 @@ export const DashboardPage: React.FC = () => {
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-slate-100/70 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider">
-                <th className="p-3">Particulars / Account Head</th>
+                <th className="p-3">Particulars</th>
                 <th className="p-3 text-right">Amount (₹)</th>
-                <th className="p-3 text-right">% of Net Sales</th>
-                <th className="p-3">Accounting Calculation & Basis</th>
-                <th className="p-3 text-center">Drilldown</th>
+                <th className="p-3">Details / Breakdown</th>
+                <th className="p-3 text-center">View</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {summaryTable.map((row: any, idx: number) => {
-                const isNetProfit = row.particulars.includes('Net Profit');
-                const isGrossProfit = row.particulars.includes('Gross Profit');
-                const isSales = row.particulars.includes('Net Sales');
-
-                return (
-                  <tr
-                    key={idx}
-                    className={`transition-colors ${
-                      isNetProfit
-                        ? 'bg-emerald-50/50 font-bold text-slate-900'
-                        : isGrossProfit
-                        ? 'bg-blue-50/40 font-semibold text-slate-900'
-                        : 'hover:bg-slate-50/80 text-slate-700'
-                    }`}
-                  >
-                    <td className="p-3 font-semibold flex items-center space-x-2">
-                      <span>{row.particulars}</span>
-                    </td>
-                    <td className="p-3 text-right font-mono font-bold">
-                      ₹{Number(row.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </td>
-                    <td className="p-3 text-right font-mono font-medium">
-                      {row.percentOfSales.toFixed(2)}%
-                    </td>
-                    <td className="p-3 text-slate-500 font-mono text-[11px]">
-                      {row.formula}
-                    </td>
-                    <td className="p-3 text-center">
-                      {row.drilldownUrl ? (
-                        <button
-                          onClick={() => navigate(row.drilldownUrl)}
-                          className="px-2 py-0.5 text-[11px] font-semibold text-blue-600 hover:text-blue-800 hover:underline"
-                        >
-                          View Details &rarr;
-                        </button>
-                      ) : (
-                        '—'
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
+              {summaryTable.map((row: any, idx: number) => (
+                <tr key={idx} className="hover:bg-slate-50/80 text-slate-700">
+                  <td className="p-3 font-semibold text-slate-900">{row.particulars}</td>
+                  <td className="p-3 text-right font-mono font-bold text-slate-900">
+                    ₹{Number(row.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </td>
+                  <td className="p-3 text-slate-500 text-[11px]">{row.detail}</td>
+                  <td className="p-3 text-center">
+                    {row.drilldownUrl ? (
+                      <button
+                        onClick={() => navigate(row.drilldownUrl)}
+                        className="px-2 py-0.5 text-[11px] font-semibold text-blue-600 hover:text-blue-800 hover:underline"
+                      >
+                        Open &rarr;
+                      </button>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

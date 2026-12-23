@@ -72,12 +72,12 @@ export const AppLayout: React.FC = () => {
   const allNavItems: NavItem[] = [
     { name: 'Dashboard', path: '/', icon: LayoutDashboard, permissionModule: 'DASHBOARD' },
     { name: 'Leads', path: '/leads', icon: Users, permissionModule: 'CRM' },
+    { name: 'Order', path: '/orders', icon: ShoppingBag, permissionModule: 'ORDERS' },
+    { name: 'Inventory', path: '/inventory', icon: PackageCheck, permissionModule: 'INVENTORY' },
+    { name: 'Purchase / Procurement', path: '/purchase', icon: ShoppingCart, permissionModule: 'PURCHASE' },
+    { name: 'Other Expenses', path: '/expenses', icon: Receipt, permissionModule: 'FINANCE' },
     { name: 'Tasks', path: '/tasks', icon: CheckSquare },
     { name: 'Login & Sessions', path: '/sessions', icon: CalendarClock },
-    { name: 'Order', path: '/orders', icon: ShoppingBag, permissionModule: 'ORDERS' },
-    { name: 'Purchase / Procurement', path: '/purchase', icon: ShoppingCart, permissionModule: 'PURCHASE' },
-    { name: 'Inventory', path: '/inventory', icon: PackageCheck, permissionModule: 'INVENTORY' },
-    { name: 'Other Expenses', path: '/expenses', icon: Receipt, permissionModule: 'FINANCE' },
     { name: 'Users & Roles', path: '/users-roles', icon: ShieldCheck, permissionModule: 'SETTINGS' },
     { name: 'System Settings', path: '/settings', icon: Settings, permissionModule: 'SETTINGS' }
   ];
