@@ -253,7 +253,7 @@ export const LoginPage: React.FC = () => {
       : companyInfo?.logoUrl || companyForm.logoUrl;
 
   const activeHeading = isInitialized
-    ? companyInfo?.name || 'Workspace Sign In'
+    ? companyInfo?.name || 'Salvin India workSpace'
     : setupStep === 1
       ? companyForm.companyName.trim() || 'Create Your Company'
       : companyInfo?.name || 'Master Admin Setup';
