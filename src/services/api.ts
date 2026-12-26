@@ -33,14 +33,58 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Response interceptor to handle unauthorized errors
+let refreshPromise: Promise<string | null> | null = null;
+
+async function attemptTokenRefresh(): Promise<string | null> {
+  const storedRefreshToken = localStorage.getItem(AUTH_STORAGE_KEYS.refreshToken);
+  if (!storedRefreshToken) return null;
+
+  if (!refreshPromise) {
+    refreshPromise = axios
+      .post(
+        `${API_BASE_URL}/auth/refresh`,
+        { refreshToken: storedRefreshToken },
+        { headers: { 'Content-Type': 'application/json' } }
+      )
+      .then((res) => {
+        const nextToken = res.data?.data?.accessToken as string | undefined;
+        if (nextToken) {
+          localStorage.setItem(AUTH_STORAGE_KEYS.token, nextToken);
+          return nextToken;
+        }
+        return null;
+      })
+      .catch(() => null)
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+
+  return refreshPromise;
+}
+
+// Response interceptor to silently refresh expired tokens before logging out
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    const requestUrl = String(error.config?.url || '');
+  async (error) => {
+    const originalRequest = error.config as any;
+    const requestUrl = String(originalRequest?.url || '');
     const isAuthEntry =
-      requestUrl.includes('/auth/login') || requestUrl.includes('/auth/logout');
+      requestUrl.includes('/auth/login') ||
+      requestUrl.includes('/auth/logout') ||
+      requestUrl.includes('/auth/refresh');
+
     if (error.response?.status === 401 && !isAuthEntry) {
+      if (originalRequest && !originalRequest._retry) {
+        originalRequest._retry = true;
+        const freshToken = await attemptTokenRefresh();
+        if (freshToken) {
+          originalRequest.headers = originalRequest.headers || {};
+          originalRequest.headers.Authorization = `Bearer ${freshToken}`;
+          return api(originalRequest);
+        }
+      }
+
       clearAuthStorage();
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';
