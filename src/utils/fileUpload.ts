@@ -151,7 +151,7 @@ export async function openOrDownloadAttachment(
     mimeType === 'text/plain' ||
     mimeType === 'text/csv';
 
-  // If R2 presigned URL is returned, open/download directly from Cloudflare R2 edge
+  // If cloud signed URL is returned, open/download directly
   if (meta?.downloadUrl) {
     if (!forceDownload && isPreviewable) {
       const win = window.open(meta.downloadUrl, '_blank', 'noopener,noreferrer');
