@@ -18,6 +18,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { Lead } from './types';
 
 interface LineItemDraft {
@@ -64,6 +65,10 @@ const EMPTY_ITEM: LineItemDraft = {
 export const LeadQuotationsPITab: React.FC<LeadQuotationsPITabProps> = ({ lead, onRefreshLead }) => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const { hasPermission } = useAuth();
+  const canCreateQuoteOrPi = hasPermission('CRM', 'CREATE');
+  const canEditLeadFlow = hasPermission('CRM', 'EDIT');
+  const canConvertOrder = hasPermission('CRM', 'EDIT') && hasPermission('ORDERS', 'CREATE');
 
   // Queries
   const { data: quoteRes, isLoading: loadingQuotes, refetch: refetchQuotes } = useQuery({
@@ -358,7 +363,7 @@ export const LeadQuotationsPITab: React.FC<LeadQuotationsPITabProps> = ({ lead, 
               Create quotation, email PDF directly to customer, confirm via Email Link or Manual, and attach optional PO.
             </p>
           </div>
-          {lead.status !== 'CONVERTED' && (
+          {lead.status !== 'CONVERTED' && canCreateQuoteOrPi && (
             <button
               type="button"
               onClick={() => openCreateQuoteModal()}
@@ -475,16 +480,18 @@ export const LeadQuotationsPITab: React.FC<LeadQuotationsPITabProps> = ({ lead, 
 
                   {q.status !== 'CONVERTED' && (
                     <>
-                      <button
-                        type="button"
-                        onClick={() => openSendMailModal('QUOTATION', q)}
-                        className="inline-flex items-center space-x-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-md"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        <span>Send Mail</span>
-                      </button>
+                      {canEditLeadFlow && (
+                        <button
+                          type="button"
+                          onClick={() => openSendMailModal('QUOTATION', q)}
+                          className="inline-flex items-center space-x-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-md"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>Send Mail</span>
+                        </button>
+                      )}
 
-                      {q.status !== 'ACCEPTED' && (
+                      {q.status !== 'ACCEPTED' && canEditLeadFlow && (
                         <button
                           type="button"
                           onClick={() => {
@@ -502,55 +509,61 @@ export const LeadQuotationsPITab: React.FC<LeadQuotationsPITabProps> = ({ lead, 
                         </button>
                       )}
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPoForm({
-                            customerPoNumber: q.customerPoNumber || '',
-                            customerPoDate: q.customerPoDate
-                              ? new Date(q.customerPoDate).toISOString().split('T')[0]
-                              : new Date().toISOString().split('T')[0],
-                            remarks: ''
-                          });
-                          setConfirmModal({ mode: 'PO', quote: q });
-                        }}
-                        className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-purple-50 border border-purple-200 hover:bg-purple-100 text-purple-800 font-semibold rounded-md"
-                      >
-                        <FilePlus2 className="w-3.5 h-3.5" />
-                        <span>{q.customerPoNumber ? 'Update PO' : 'Add PO (Optional)'}</span>
-                      </button>
+                      {canEditLeadFlow && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPoForm({
+                              customerPoNumber: q.customerPoNumber || '',
+                              customerPoDate: q.customerPoDate
+                                ? new Date(q.customerPoDate).toISOString().split('T')[0]
+                                : new Date().toISOString().split('T')[0],
+                              remarks: ''
+                            });
+                            setConfirmModal({ mode: 'PO', quote: q });
+                          }}
+                          className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-purple-50 border border-purple-200 hover:bg-purple-100 text-purple-800 font-semibold rounded-md"
+                        >
+                          <FilePlus2 className="w-3.5 h-3.5" />
+                          <span>{q.customerPoNumber ? 'Update PO' : 'Add PO (Optional)'}</span>
+                        </button>
+                      )}
 
-                      <button
-                        type="button"
-                        onClick={() => openCreateQuoteModal(q)}
-                        className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-semibold rounded-md"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>New Revision</span>
-                      </button>
+                      {canCreateQuoteOrPi && (
+                        <button
+                          type="button"
+                          onClick={() => openCreateQuoteModal(q)}
+                          className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-semibold rounded-md"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>New Revision</span>
+                        </button>
+                      )}
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPiForm({
-                            advancePercent: 50,
-                            dueDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
-                            customerPoNumber: q.customerPoNumber || '',
-                            customerPoDate: q.customerPoDate
-                              ? new Date(q.customerPoDate).toISOString().split('T')[0]
-                              : '',
-                            bankDetails: '',
-                            notes: ''
-                          });
-                          setPiModal({ quote: q });
-                        }}
-                        className="inline-flex items-center space-x-1 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-md"
-                      >
-                        <Receipt className="w-3.5 h-3.5" />
-                        <span>Generate PI</span>
-                      </button>
+                      {canCreateQuoteOrPi && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPiForm({
+                              advancePercent: 50,
+                              dueDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+                              customerPoNumber: q.customerPoNumber || '',
+                              customerPoDate: q.customerPoDate
+                                ? new Date(q.customerPoDate).toISOString().split('T')[0]
+                                : '',
+                              bankDetails: '',
+                              notes: ''
+                            });
+                            setPiModal({ quote: q });
+                          }}
+                          className="inline-flex items-center space-x-1 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-md"
+                        >
+                          <Receipt className="w-3.5 h-3.5" />
+                          <span>Generate PI</span>
+                        </button>
+                      )}
 
-                      {q.status === 'ACCEPTED' && (
+                      {q.status === 'ACCEPTED' && canConvertOrder && (
                         <button
                           type="button"
                           disabled={convertOrderMutation.isPending}
@@ -662,16 +675,18 @@ export const LeadQuotationsPITab: React.FC<LeadQuotationsPITabProps> = ({ lead, 
 
                   {pi.status !== 'CONVERTED' && lead.status !== 'CONVERTED' ? (
                     <>
-                      <button
-                        type="button"
-                        onClick={() => openSendMailModal('PI', pi)}
-                        className="inline-flex items-center space-x-1 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-md"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        <span>Send PI Mail</span>
-                      </button>
+                      {canEditLeadFlow && (
+                        <button
+                          type="button"
+                          onClick={() => openSendMailModal('PI', pi)}
+                          className="inline-flex items-center space-x-1 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-md"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>Send PI Mail</span>
+                        </button>
+                      )}
 
-                      {Number(pi.paidAmount || 0) < Number(pi.grandTotal || 0) && (
+                      {Number(pi.paidAmount || 0) < Number(pi.grandTotal || 0) && canEditLeadFlow && (
                         <button
                           type="button"
                           onClick={() => {
@@ -688,19 +703,21 @@ export const LeadQuotationsPITab: React.FC<LeadQuotationsPITabProps> = ({ lead, 
                         </button>
                       )}
 
-                      <button
-                        type="button"
-                        disabled={convertOrderMutation.isPending}
-                        onClick={() => {
-                          if (confirm(`Convert Proforma Invoice ${pi.piNumber} into a Confirmed Sales Order?`)) {
-                            convertOrderMutation.mutate({ proformaInvoiceId: pi.id });
-                          }
-                        }}
-                        className="inline-flex items-center space-x-1 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-md"
-                      >
-                        <ShoppingBag className="w-3.5 h-3.5" />
-                        <span>Convert to Sales Order</span>
-                      </button>
+                      {canConvertOrder && (
+                        <button
+                          type="button"
+                          disabled={convertOrderMutation.isPending}
+                          onClick={() => {
+                            if (confirm(`Convert Proforma Invoice ${pi.piNumber} into a Confirmed Sales Order?`)) {
+                              convertOrderMutation.mutate({ proformaInvoiceId: pi.id });
+                            }
+                          }}
+                          className="inline-flex items-center space-x-1 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-md"
+                        >
+                          <ShoppingBag className="w-3.5 h-3.5" />
+                          <span>Convert to Sales Order</span>
+                        </button>
+                      )}
                     </>
                   ) : (
                     (pi.salesOrder?.id || lead.order?.id || lead.orderId) && (

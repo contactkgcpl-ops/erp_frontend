@@ -5,6 +5,7 @@ import {
   Edit3,
   Eye,
   MessageSquare,
+  Paperclip,
   Plus,
   Trash2,
   RefreshCw
@@ -157,6 +158,7 @@ export const TaskKanbanBoard: React.FC<TaskKanbanBoardProps> = ({
                     const dueLabel = getRelativeDueLabel(task);
                     const pMeta = TASK_PRIORITY_META[task.priority] || TASK_PRIORITY_META.MEDIUM;
                     const commentCount = task._count?.comments ?? task.comments?.length ?? 0;
+                    const attachmentCount = task._count?.attachments ?? task.attachments?.length ?? 0;
                     const isUpdating = updatingTaskId === task.id;
                     const hasUnknownStatus = !TASK_STATUSES.includes(task.status);
                     const canChangeStatus = task.canChangeStatus !== false;
@@ -203,6 +205,22 @@ export const TaskKanbanBoard: React.FC<TaskKanbanBoardProps> = ({
                           {task.title}
                         </button>
 
+                        {/* Client / Project Context Badges */}
+                        {(task.source === 'CLIENT' || task.project) && (
+                          <div className="flex flex-wrap items-center gap-1 mb-1.5">
+                            {task.source === 'CLIENT' && (
+                              <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase bg-teal-50 text-teal-800 border border-teal-200 truncate max-w-full">
+                                {task.client?.companyName || 'Client Request'}
+                              </span>
+                            )}
+                            {task.project && (
+                              <span className="px-1.5 py-0.5 text-[9px] font-mono font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 truncate max-w-full">
+                                {task.project.code}
+                              </span>
+                            )}
+                          </div>
+                        )}
+
                         {/* Description preview */}
                         {task.description && (
                           <p className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed mb-2">
@@ -246,15 +264,26 @@ export const TaskKanbanBoard: React.FC<TaskKanbanBoardProps> = ({
                               </span>
                             </div>
 
-                            {commentCount > 0 && (
-                              <span
-                                className="inline-flex items-center gap-0.5 text-[10px] text-slate-500 shrink-0"
-                                title={`${commentCount} comment(s)`}
-                              >
-                                <MessageSquare className="w-3 h-3" />
-                                {commentCount}
-                              </span>
-                            )}
+                            <div className="flex items-center gap-2 shrink-0">
+                              {attachmentCount > 0 && (
+                                <span
+                                  className="inline-flex items-center gap-0.5 text-[10px] text-blue-600 font-medium"
+                                  title={`${attachmentCount} document(s)`}
+                                >
+                                  <Paperclip className="w-3 h-3" />
+                                  {attachmentCount}
+                                </span>
+                              )}
+                              {commentCount > 0 && (
+                                <span
+                                  className="inline-flex items-center gap-0.5 text-[10px] text-slate-500"
+                                  title={`${commentCount} comment(s)`}
+                                >
+                                  <MessageSquare className="w-3 h-3" />
+                                  {commentCount}
+                                </span>
+                              )}
+                            </div>
                           </div>
 
                           <div className="flex items-center justify-end gap-0.5 pt-1 border-t border-slate-50">

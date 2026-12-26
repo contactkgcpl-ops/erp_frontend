@@ -23,9 +23,7 @@ export const EditLeadModal: React.FC<EditLeadModalProps> = ({
 
   const [formData, setFormData] = useState({
     companyName: '',
-    industry: '',
     website: '',
-    country: 'India',
     state: 'Maharashtra',
     city: '',
     address: '',
@@ -49,9 +47,7 @@ export const EditLeadModal: React.FC<EditLeadModalProps> = ({
     if (lead) {
       setFormData({
         companyName: lead.companyName || '',
-        industry: lead.industry || '',
         website: lead.website || '',
-        country: lead.country || 'India',
         state: lead.state || 'Maharashtra',
         city: lead.city || '',
         address: lead.address || '',

@@ -28,6 +28,7 @@ import {
   CreditCard
 } from 'lucide-react';
 import { api, downloadAuthorizedFile } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { SalesOrder, OrderDashboardMetrics } from './types';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { CreateOrderModal } from './CreateOrderModal';
@@ -39,6 +40,12 @@ export const OrdersPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { hasPermission } = useAuth();
+  const canCreateOrder = hasPermission('ORDERS', 'CREATE');
+  const canEditOrder = hasPermission('ORDERS', 'EDIT');
+  const canApproveOrder = hasPermission('ORDERS', 'APPROVE');
+  const canExportOrder = hasPermission('ORDERS', 'EXPORT') || hasPermission('ORDERS', 'VIEW');
+  const canDispatchOrder = hasPermission('INVENTORY', 'EDIT');
 
   // Current status from URL or state
   const statusParam = searchParams.get('status') || 'ALL';
@@ -51,8 +58,6 @@ export const OrdersPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
-  const [deliveryFromDate, setDeliveryFromDate] = useState('');
-  const [deliveryToDate, setDeliveryToDate] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
   const [sortBy, setSortBy] = useState('createdAt');
@@ -112,8 +117,6 @@ export const OrdersPage: React.FC = () => {
       search,
       fromDate,
       toDate,
-      deliveryFromDate,
-      deliveryToDate,
       page,
       pageSize,
       sortBy,
@@ -133,8 +136,6 @@ export const OrdersPage: React.FC = () => {
       if (search.trim()) params.append('search', search.trim());
       if (fromDate) params.append('startDate', fromDate);
       if (toDate) params.append('endDate', toDate);
-      if (deliveryFromDate) params.append('deliveryStartDate', deliveryFromDate);
-      if (deliveryToDate) params.append('deliveryEndDate', deliveryToDate);
 
       const res = await api.get(`/orders?${params.toString()}`);
       return res.data;
@@ -212,20 +213,24 @@ export const OrdersPage: React.FC = () => {
 
         {/* Action Buttons */}
         <div className="flex items-center space-x-2">
-          <button
-            onClick={handleExportExcel}
-            className="px-3.5 py-1.5 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center space-x-1.5 rounded-none shadow-xs transition-colors"
-          >
-            <Download className="w-3.5 h-3.5 text-slate-600" />
-            <span>Export Excel</span>
-          </button>
-          <button
-            onClick={() => setCreateModalOpen(true)}
-            className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center space-x-1.5 rounded-none shadow-xs transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Create New Order</span>
-          </button>
+          {canExportOrder && (
+            <button
+              onClick={handleExportExcel}
+              className="px-3.5 py-1.5 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center space-x-1.5 rounded-none shadow-xs transition-colors"
+            >
+              <Download className="w-3.5 h-3.5 text-slate-600" />
+              <span>Export Excel</span>
+            </button>
+          )}
+          {canCreateOrder && (
+            <button
+              onClick={() => setCreateModalOpen(true)}
+              className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center space-x-1.5 rounded-none shadow-xs transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Create New Order</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -617,7 +622,7 @@ export const OrdersPage: React.FC = () => {
                           </Link>
 
                           {/* Edit / Update Order */}
-                          {!['COMPLETED', 'CANCELLED'].includes(order.status) && (
+                          {canEditOrder && !['COMPLETED', 'CANCELLED'].includes(order.status) && (
                             <button
                               onClick={() => setEditOrder(order)}
                               title="Edit / Update Order"
@@ -628,7 +633,7 @@ export const OrdersPage: React.FC = () => {
                           )}
 
                           {/* Record Payment */}
-                          {order.paymentStatus !== 'PAID' && order.status !== 'CANCELLED' && (
+                          {canEditOrder && order.paymentStatus !== 'PAID' && order.status !== 'CANCELLED' && (
                             <button
                               onClick={() => setPaymentOrder(order)}
                               title="Record Customer Payment"
@@ -646,7 +651,7 @@ export const OrdersPage: React.FC = () => {
                             <Printer className="w-3.5 h-3.5" />
                           </button>
 
-                          {['NEW', 'PENDING_APPROVAL'].includes(order.status) && (
+                          {canApproveOrder && ['NEW', 'PENDING_APPROVAL'].includes(order.status) && (
                             <button
                               onClick={() => {
                                 setSelectedOrder(order);
@@ -659,7 +664,7 @@ export const OrdersPage: React.FC = () => {
                             </button>
                           )}
 
-                          {['APPROVED', 'CONFIRMED', 'IN_PROGRESS', 'PARTIALLY_DISPATCHED'].includes(order.status) && (
+                          {canDispatchOrder && ['APPROVED', 'CONFIRMED', 'IN_PROGRESS', 'PARTIALLY_DISPATCHED'].includes(order.status) && (
                             <Link
                               to={`/orders/${order.id}`}
                               title="Dispatch Order / Create Challan"

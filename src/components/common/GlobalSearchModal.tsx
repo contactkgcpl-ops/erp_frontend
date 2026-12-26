@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, X, Users, Package, ShoppingCart, FileText, Target, CheckSquare, Loader2 } from 'lucide-react';
+import { Search, X, Users, Package, ShoppingCart, FileText, Target, CheckSquare, Loader2, FolderKanban } from 'lucide-react';
 import { api } from '../../services/api';
 
 interface GlobalSearchModalProps {
@@ -69,6 +69,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ isOpen, on
       case 'Sales Order': return <ShoppingCart className="w-4 h-4 text-purple-500" />;
       case 'Invoice': return <FileText className="w-4 h-4 text-amber-500" />;
       case 'Lead': return <Target className="w-4 h-4 text-rose-500" />;
+      case 'Project': return <FolderKanban className="w-4 h-4 text-teal-600" />;
       case 'Task':
       case 'Tasks':
       case 'task': return <CheckSquare className="w-4 h-4 text-indigo-500" />;
@@ -113,7 +114,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ isOpen, on
           )}
 
           {results &&
-            ['customers', 'items', 'salesOrders', 'invoices', 'leads', 'tasks'].every(
+            ['customers', 'items', 'salesOrders', 'invoices', 'leads', 'projects', 'tasks'].every(
               (cat) => !Array.isArray(results[cat]) || results[cat].length === 0
             ) &&
             !loading && (
@@ -124,7 +125,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ isOpen, on
 
           {results && (
             <>
-              {['customers', 'items', 'salesOrders', 'invoices', 'leads', 'tasks'].map((category) => {
+              {['customers', 'items', 'salesOrders', 'invoices', 'leads', 'projects', 'tasks'].map((category) => {
                 const list = results[category] || [];
                 if (list.length === 0) return null;
 

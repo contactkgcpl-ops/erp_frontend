@@ -61,9 +61,14 @@ export const LoginPage: React.FC = () => {
   const { login, user } = useAuth();
   const navigate = useNavigate();
 
-  const getLandingPath = (targetUser?: { roles?: string[]; permissions?: string[] } | null): string => {
+  const getLandingPath = (
+    targetUser?: { userType?: string; roles?: string[]; permissions?: string[] } | null
+  ): string => {
     if (!targetUser) return '/';
     const roles = targetUser.roles || [];
+    if (targetUser.userType === 'CLIENT' || roles.includes('CLIENT')) {
+      return '/client/dashboard';
+    }
     const perms = targetUser.permissions || [];
     const canView = (mod: string) =>
       roles.includes('SUPER_ADMIN') ||

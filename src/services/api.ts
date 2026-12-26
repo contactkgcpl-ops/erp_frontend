@@ -21,11 +21,14 @@ export function clearAuthStorage() {
   Object.values(AUTH_STORAGE_KEYS).forEach((key) => localStorage.removeItem(key));
 }
 
-// Request interceptor to attach JWT token
+// Request interceptor to attach JWT token and allow browser multipart boundary on FormData
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem(AUTH_STORAGE_KEYS.token);
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+  if (config.data instanceof FormData && config.headers) {
+    delete config.headers['Content-Type'];
   }
   return config;
 });

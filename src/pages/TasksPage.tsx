@@ -20,6 +20,7 @@ import {
   Edit3,
   Trash2,
   MessageSquare,
+  Paperclip,
   Calendar,
   ChevronLeft,
   ChevronRight,
@@ -55,7 +56,7 @@ import { TaskDetail } from '../modules/tasks/TaskDetail';
 import { TaskKanbanBoard } from '../modules/tasks/TaskKanbanBoard';
 
 export const TasksPage: React.FC = () => {
-  const { user, hasPermission } = useAuth();
+  const { user, hasPermission, isClient } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const params = useParams();
@@ -63,6 +64,7 @@ export const TasksPage: React.FC = () => {
   const queryClient = useQueryClient();
 
   const isSuperAdmin = Boolean(user?.roles?.includes('SUPER_ADMIN'));
+  const projectFilterFromUrl = searchParams.get('projectId') || 'ALL';
 
   // URL-synced scope & detail task id
   const [scope, setScope] = useState<TaskScope>('all');
@@ -86,7 +88,18 @@ export const TasksPage: React.FC = () => {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | TaskStatus>('ALL');
   const [priorityFilter, setPriorityFilter] = useState<'ALL' | TaskPriority>('ALL');
+  const [sourceFilter, setSourceFilter] = useState<'ALL' | 'INTERNAL' | 'CLIENT'>('ALL');
+  const [projectFilter, setProjectFilter] = useState<string>(projectFilterFromUrl);
   const [overdueOnly, setOverdueOnlyState] = useState(() => searchParams.get('overdue') === 'true');
+
+  useEffect(() => {
+    const nextProject = searchParams.get('projectId') || 'ALL';
+    if (nextProject !== projectFilter) {
+      setProjectFilter(nextProject);
+      setPage(1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   const setOverdueOnly = (next: boolean) => {
     setOverdueOnlyState(next);
@@ -177,7 +190,7 @@ export const TasksPage: React.FC = () => {
   const hasInvalidDateRange = dateMode === 'range' && Boolean(fromDate) && Boolean(toDate) && fromDate > toDate;
 
   // Reset Board accumulated tasks whenever filters/scope/viewMode change
-  const boardResetKey = `${scope}|${debouncedSearch}|${statusFilter}|${priorityFilter}|${overdueOnly}|${userFilter}|${dateMode}|${exactDate}|${fromDate}|${toDate}|${viewMode}`;
+  const boardResetKey = `${scope}|${debouncedSearch}|${statusFilter}|${priorityFilter}|${sourceFilter}|${projectFilter}|${overdueOnly}|${userFilter}|${dateMode}|${exactDate}|${fromDate}|${toDate}|${viewMode}`;
   const prevBoardResetKeyRef = useRef(boardResetKey);
   useEffect(() => {
     if (prevBoardResetKeyRef.current !== boardResetKey) {
@@ -186,6 +199,19 @@ export const TasksPage: React.FC = () => {
       setBoardLoadedTasks([]);
     }
   }, [boardResetKey]);
+
+  const { data: clientProjectsList = [] } = useQuery<Array<{ id: string; code: string; name: string }>>({
+    queryKey: ['taskClientProjects', isClient],
+    enabled: isClient || isSuperAdmin,
+    queryFn: async () => {
+      try {
+        const res = await api.get(isClient ? '/client/projects?limit=100' : '/projects?limit=100');
+        return res.data?.data?.items || [];
+      } catch {
+        return [];
+      }
+    }
+  });
 
   // Task List Query using exact endpoints per scope (with server-side ?overdue=true)
   const {
@@ -203,6 +229,8 @@ export const TasksPage: React.FC = () => {
       debouncedSearch,
       statusFilter,
       priorityFilter,
+      sourceFilter,
+      projectFilter,
       overdueOnly,
       userFilter,
       dateMode,
@@ -218,6 +246,8 @@ export const TasksPage: React.FC = () => {
       if (userFilter !== 'ALL') qs.set('userId', userFilter);
       if (statusFilter !== 'ALL') qs.set('status', statusFilter);
       if (priorityFilter !== 'ALL') qs.set('priority', priorityFilter);
+      if (!isClient && sourceFilter !== 'ALL') qs.set('source', sourceFilter);
+      if (projectFilter !== 'ALL') qs.set('projectId', projectFilter);
       if (overdueOnly) qs.set('overdue', 'true');
       if (dateMode === 'exact' && exactDate) qs.set('date', exactDate);
       if (dateMode === 'range') {
@@ -440,6 +470,8 @@ export const TasksPage: React.FC = () => {
     setDebouncedSearch('');
     setStatusFilter('ALL');
     setPriorityFilter('ALL');
+    setSourceFilter('ALL');
+    setProjectFilter('ALL');
     setOverdueOnly(false);
     setUserFilter('ALL');
     setDateMode('exact');
@@ -453,6 +485,8 @@ export const TasksPage: React.FC = () => {
     Boolean(search.trim()) ||
     statusFilter !== 'ALL' ||
     priorityFilter !== 'ALL' ||
+    sourceFilter !== 'ALL' ||
+    projectFilter !== 'ALL' ||
     overdueOnly ||
     userFilter !== 'ALL' ||
     Boolean(exactDate) ||
@@ -479,7 +513,8 @@ export const TasksPage: React.FC = () => {
       ? Math.round((safeSummary.byStatus.COMPLETED / safeSummary.totalVisible) * 100)
       : 0;
 
-  const canSeeTeamTab = isSuperAdmin || safeSummary.subUsersCount > 0 || safeSummary.subUserTasks > 0;
+  const canSeeTeamTab =
+    !isClient && (isSuperAdmin || safeSummary.subUsersCount > 0 || safeSummary.subUserTasks > 0);
 
   // Redirect employees who directly navigate to /tasks/team-tasks without team access
   useEffect(() => {
@@ -595,6 +630,7 @@ export const TasksPage: React.FC = () => {
           onBack={handleBackFromDetail}
           assignableUsers={assignableUsers}
           currentUserId={user?.id}
+          isClientPortal={isClient}
           onNotify={notify}
         />
       ) : (
@@ -602,7 +638,7 @@ export const TasksPage: React.FC = () => {
           {/* 1. Interactive Summary KPI Cards */}
           <div
             className={`grid grid-cols-2 md:grid-cols-4 gap-2.5 ${
-              canSeeTeamTab ? 'xl:grid-cols-8' : 'xl:grid-cols-7'
+              canSeeTeamTab ? 'xl:grid-cols-8' : isClient ? 'xl:grid-cols-6' : 'xl:grid-cols-7'
             }`}
           >
             {/* Total Visible */}
@@ -631,25 +667,27 @@ export const TasksPage: React.FC = () => {
               </span>
             </button>
 
-            {/* My Tasks */}
-            <button
-              type="button"
-              onClick={() => handleScopeChange('my')}
-              className={`text-left p-3.5 border transition-all ${
-                scope === 'my'
-                  ? 'bg-indigo-50/70 border-indigo-500 ring-1 ring-indigo-500/30'
-                  : 'bg-white border-slate-200 hover:border-slate-300'
-              }`}
-            >
-              <div className="flex items-center justify-between text-indigo-600 mb-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider">My Tasks</span>
-                <UserCheck className="w-3.5 h-3.5" />
-              </div>
-              <p className="text-2xl font-bold text-indigo-700 leading-none">
-                {safeSummary.myTasks}
-              </p>
-              <span className="text-[10px] text-slate-500 mt-1 block">Owned by you</span>
-            </button>
+            {/* My Tasks (Staff only - identical to Total for Client) */}
+            {!isClient && (
+              <button
+                type="button"
+                onClick={() => handleScopeChange('my')}
+                className={`text-left p-3.5 border transition-all ${
+                  scope === 'my'
+                    ? 'bg-indigo-50/70 border-indigo-500 ring-1 ring-indigo-500/30'
+                    : 'bg-white border-slate-200 hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-center justify-between text-indigo-600 mb-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider">My Tasks</span>
+                  <UserCheck className="w-3.5 h-3.5" />
+                </div>
+                <p className="text-2xl font-bold text-indigo-700 leading-none">
+                  {safeSummary.myTasks}
+                </p>
+                <span className="text-[10px] text-slate-500 mt-1 block">Owned by you</span>
+              </button>
+            )}
 
             {/* Sub-user / Team Tasks */}
             {canSeeTeamTab && (
@@ -860,64 +898,71 @@ export const TasksPage: React.FC = () => {
           <div className="bg-white border border-slate-200 p-4 space-y-3">
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
               {/* Scope Switcher */}
-              <div className="flex items-center gap-1 p-1 bg-slate-100 border border-slate-200 w-fit">
-                <button
-                  type="button"
-                  onClick={() => handleScopeChange('all')}
-                  className={`px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                    scope === 'all'
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-                  }`}
-                >
-                  All Tasks
-                  <span
-                    className={`ml-1.5 px-1.5 py-0.5 text-[10px] font-mono ${
-                      scope === 'all' ? 'bg-blue-500 text-white' : 'bg-white text-slate-600'
-                    }`}
-                  >
-                    {safeSummary.totalVisible}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleScopeChange('my')}
-                  className={`px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                    scope === 'my'
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-                  }`}
-                >
-                  My Tasks
-                  <span
-                    className={`ml-1.5 px-1.5 py-0.5 text-[10px] font-mono ${
-                      scope === 'my' ? 'bg-blue-500 text-white' : 'bg-white text-slate-600'
-                    }`}
-                  >
-                    {safeSummary.myTasks}
-                  </span>
-                </button>
-                {canSeeTeamTab && (
+              {isClient ? (
+                <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+                  <CheckSquare className="w-4 h-4 text-blue-600" />
+                  <span>My Submitted &amp; Project Tasks ({safeSummary.totalVisible})</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1 p-1 bg-slate-100 border border-slate-200 w-fit">
                   <button
                     type="button"
-                    onClick={() => handleScopeChange('team')}
+                    onClick={() => handleScopeChange('all')}
                     className={`px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                      scope === 'team'
+                      scope === 'all'
                         ? 'bg-blue-600 text-white shadow-sm'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
                     }`}
                   >
-                    Team Tasks
+                    All Tasks
                     <span
                       className={`ml-1.5 px-1.5 py-0.5 text-[10px] font-mono ${
-                        scope === 'team' ? 'bg-blue-500 text-white' : 'bg-white text-slate-600'
+                        scope === 'all' ? 'bg-blue-500 text-white' : 'bg-white text-slate-600'
                       }`}
                     >
-                      {safeSummary.subUserTasks}
+                      {safeSummary.totalVisible}
                     </span>
                   </button>
-                )}
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => handleScopeChange('my')}
+                    className={`px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                      scope === 'my'
+                        ? 'bg-blue-600 text-white shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                    }`}
+                  >
+                    My Tasks
+                    <span
+                      className={`ml-1.5 px-1.5 py-0.5 text-[10px] font-mono ${
+                        scope === 'my' ? 'bg-blue-500 text-white' : 'bg-white text-slate-600'
+                      }`}
+                    >
+                      {safeSummary.myTasks}
+                    </span>
+                  </button>
+                  {canSeeTeamTab && (
+                    <button
+                      type="button"
+                      onClick={() => handleScopeChange('team')}
+                      className={`px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                        scope === 'team'
+                          ? 'bg-blue-600 text-white shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                      }`}
+                    >
+                      Team Tasks
+                      <span
+                        className={`ml-1.5 px-1.5 py-0.5 text-[10px] font-mono ${
+                          scope === 'team' ? 'bg-blue-500 text-white' : 'bg-white text-slate-600'
+                        }`}
+                      >
+                        {safeSummary.subUserTasks}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Search */}
               <div className="relative w-full lg:w-80">
@@ -975,23 +1020,25 @@ export const TasksPage: React.FC = () => {
                 ))}
               </select>
 
-              {/* User Filter */}
-              <select
-                value={userFilter}
-                onChange={(e) => {
-                  setUserFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="px-2.5 py-2 border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-blue-600"
-              >
-                <option value="ALL">All Visible Users</option>
-                {assignableUsers.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {formatUserName(u)}
-                    {u.id === user?.id ? ' (You)' : ''}
-                  </option>
-                ))}
-              </select>
+              {/* User Filter (Staff Only) */}
+              {!isClient && (
+                <select
+                  value={userFilter}
+                  onChange={(e) => {
+                    setUserFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="px-2.5 py-2 border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-blue-600"
+                >
+                  <option value="ALL">All Visible Users</option>
+                  {assignableUsers.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {formatUserName(u)}
+                      {u.id === user?.id ? ' (You)' : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
 
               {/* Date Filter Mode + Inputs */}
               <div className="sm:col-span-2 lg:col-span-2 flex items-center gap-1.5">
@@ -1058,6 +1105,43 @@ export const TasksPage: React.FC = () => {
                 <span>Clear</span>
               </button>
             </div>
+
+            {(isSuperAdmin || isClient) && (
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 text-xs">
+                {isSuperAdmin && (
+                  <select
+                    value={sourceFilter}
+                    onChange={(e) => {
+                      setSourceFilter(e.target.value as 'ALL' | 'INTERNAL' | 'CLIENT');
+                      setPage(1);
+                    }}
+                    className="px-2.5 py-1.5 border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-blue-600"
+                  >
+                    <option value="ALL">All Task Sources</option>
+                    <option value="CLIENT">Client Requests Only</option>
+                    <option value="INTERNAL">Internal Team Tasks Only</option>
+                  </select>
+                )}
+
+                {clientProjectsList.length > 0 && (
+                  <select
+                    value={projectFilter}
+                    onChange={(e) => {
+                      setProjectFilter(e.target.value);
+                      setPage(1);
+                    }}
+                    className="px-2.5 py-1.5 border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-blue-600"
+                  >
+                    <option value="ALL">All Projects</option>
+                    {clientProjectsList.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.code} — {p.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Invalid Date Range Banner */}
@@ -1187,6 +1271,8 @@ export const TasksPage: React.FC = () => {
                         const overdue = isTaskOverdue(task);
                         const dueLabel = getRelativeDueLabel(task);
                         const commentCount = task._count?.comments ?? task.comments?.length ?? 0;
+                        const attachmentCount =
+                          task._count?.attachments ?? task.attachments?.length ?? 0;
 
                         return (
                           <tr
@@ -1219,16 +1305,45 @@ export const TasksPage: React.FC = () => {
                               >
                                 {task.title}
                               </button>
+                              {(task.source === 'CLIENT' || task.project || task.isClientVisible) && (
+                                <div className="flex flex-wrap items-center gap-1 mt-1">
+                                  {task.source === 'CLIENT' && (
+                                    <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase bg-teal-50 text-teal-800 border border-teal-200">
+                                      Client Request{task.client?.companyName ? ` • ${task.client.companyName}` : ''}
+                                    </span>
+                                  )}
+                                  {task.project && (
+                                    <span className="px-1.5 py-0.5 text-[9px] font-mono font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200">
+                                      {task.project.code}: {task.project.name}
+                                    </span>
+                                  )}
+                                  {!isClient && task.isClientVisible && task.source !== 'CLIENT' && (
+                                    <span className="px-1.5 py-0.5 text-[9px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                      Client Visible
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                               {task.description && (
                                 <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
                                   {task.description}
                                 </p>
                               )}
-                              {commentCount > 0 && (
-                                <span className="inline-flex items-center gap-1 text-[10px] text-slate-500 mt-1">
-                                  <MessageSquare className="w-3 h-3" />
-                                  {commentCount} comment{commentCount === 1 ? '' : 's'}
-                                </span>
+                              {(commentCount > 0 || attachmentCount > 0) && (
+                                <div className="flex items-center gap-3 mt-1">
+                                  {commentCount > 0 && (
+                                    <span className="inline-flex items-center gap-1 text-[10px] text-slate-500">
+                                      <MessageSquare className="w-3 h-3" />
+                                      {commentCount} comment{commentCount === 1 ? '' : 's'}
+                                    </span>
+                                  )}
+                                  {attachmentCount > 0 && (
+                                    <span className="inline-flex items-center gap-1 text-[10px] text-blue-600 font-medium">
+                                      <Paperclip className="w-3 h-3" />
+                                      {attachmentCount} doc{attachmentCount === 1 ? '' : 's'}
+                                    </span>
+                                  )}
+                                </div>
                               )}
                             </td>
 
@@ -1237,16 +1352,20 @@ export const TasksPage: React.FC = () => {
                               <TaskPriorityBadge priority={task.priority} compact />
                             </td>
 
-                            {/* Status (clickable for quick status update) */}
+                            {/* Status (clickable only if caller can change status) */}
                             <td className="py-2.5 px-2.5 align-top">
-                              <button
-                                type="button"
-                                onClick={() => openStatusModal(task)}
-                                title="Click to update status"
-                                className="hover:opacity-80 transition-opacity"
-                              >
+                              {task.canChangeStatus !== false ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openStatusModal(task)}
+                                  title="Click to update status"
+                                  className="hover:opacity-80 transition-opacity"
+                                >
+                                  <TaskStatusBadge status={task.status} compact />
+                                </button>
+                              ) : (
                                 <TaskStatusBadge status={task.status} compact />
-                              </button>
+                              )}
                             </td>
 
                             {/* Assigned To */}
@@ -1413,6 +1532,9 @@ export const TasksPage: React.FC = () => {
         editingTask={editingTask}
         assignableUsers={assignableUsers}
         currentUserId={user?.id}
+        isClientPortal={isClient}
+        clientProjects={clientProjectsList}
+        defaultProjectId={projectFilter !== 'ALL' ? projectFilter : ''}
         onSuccess={(saved, mode) => {
           if (saved && mode === 'edit') {
             setBoardLoadedTasks((prev) =>

@@ -27,6 +27,7 @@ import {
   CreditCard
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { SalesOrder, OrderActivity, OrderDocument } from './types';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { ApproveRejectModal } from './ApproveRejectModal';
@@ -39,6 +40,11 @@ export const OrderDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { hasPermission } = useAuth();
+  const canEditOrder = hasPermission('ORDERS', 'EDIT');
+  const canApproveOrder = hasPermission('ORDERS', 'APPROVE');
+  const canCancelOrder = hasPermission('ORDERS', 'DELETE');
+  const canDispatchOrder = hasPermission('INVENTORY', 'EDIT');
 
   const [activeTab, setActiveTab] = useState<'overview' | 'products' | 'dispatches' | 'payments' | 'documents' | 'activities'>('overview');
 
@@ -180,16 +186,18 @@ export const OrderDetailPage: React.FC = () => {
 
           {/* Quick Action Buttons */}
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => setPaymentModalOpen(true)}
-              className="px-3 py-1.5 bg-emerald-50 border border-emerald-300 hover:bg-emerald-100 text-emerald-700 font-semibold text-xs flex items-center space-x-1.5 rounded-none shadow-xs"
-            >
-              <DollarSign className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Record Payment</span>
-            </button>
+            {canEditOrder && (
+              <button
+                onClick={() => setPaymentModalOpen(true)}
+                className="px-3 py-1.5 bg-emerald-50 border border-emerald-300 hover:bg-emerald-100 text-emerald-700 font-semibold text-xs flex items-center space-x-1.5 rounded-none shadow-xs"
+              >
+                <DollarSign className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Record Payment</span>
+              </button>
+            )}
 
             {/* Edit / Update Order */}
-            {!['COMPLETED', 'CANCELLED'].includes(order.status) && (
+            {canEditOrder && !['COMPLETED', 'CANCELLED'].includes(order.status) && (
               <button
                 onClick={() => setEditModalOpen(true)}
                 className="px-3 py-1.5 border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold text-xs flex items-center space-x-1.5 rounded-none shadow-xs"
@@ -200,7 +208,7 @@ export const OrderDetailPage: React.FC = () => {
             )}
 
             {/* Approval Controls */}
-            {['NEW', 'PENDING_APPROVAL'].includes(order.status) && (
+            {canApproveOrder && ['NEW', 'PENDING_APPROVAL'].includes(order.status) && (
               <>
                 <button
                   onClick={() => setApproveRejectModal({ isOpen: true, mode: 'APPROVE' })}
@@ -219,7 +227,7 @@ export const OrderDetailPage: React.FC = () => {
               </>
             )}
 
-            {['CONFIRMED', 'APPROVED', 'IN_PROGRESS', 'PARTIALLY_DISPATCHED', 'PARTIALLY_COMPLETED'].includes(order.status) &&
+            {canDispatchOrder && ['CONFIRMED', 'APPROVED', 'IN_PROGRESS', 'PARTIALLY_DISPATCHED', 'PARTIALLY_COMPLETED'].includes(order.status) &&
               order.items?.some((it) => Number(it.quantity) > Number(it.dispatchedQuantity || 0)) && (
                 <button
                   onClick={() => setDispatchModalOpen(true)}
@@ -230,7 +238,7 @@ export const OrderDetailPage: React.FC = () => {
                 </button>
               )}
 
-            {order.status === 'DISPATCHED' && (
+            {canDispatchOrder && order.status === 'DISPATCHED' && (
               <button
                 onClick={async () => {
                   const activeNote = order.dispatchNotes?.find((d) => d.status !== 'DELIVERED');
@@ -248,7 +256,7 @@ export const OrderDetailPage: React.FC = () => {
               </button>
             )}
 
-            {['APPROVED', 'CONFIRMED', 'IN_PROGRESS'].includes(order.status) &&
+            {canEditOrder && ['APPROVED', 'CONFIRMED', 'IN_PROGRESS'].includes(order.status) &&
               order.items?.every((it) => Number(it.dispatchedQuantity || 0) >= Number(it.quantity)) && (
                 <button
                   onClick={() => statusMutation.mutate({ status: 'COMPLETED' })}
@@ -260,7 +268,7 @@ export const OrderDetailPage: React.FC = () => {
                 </button>
               )}
 
-            {!['COMPLETED', 'DELIVERED', 'CANCELLED'].includes(order.status) && (
+            {canCancelOrder && !['COMPLETED', 'DELIVERED', 'CANCELLED'].includes(order.status) && (
               <button
                 onClick={() => setCancelModalOpen(true)}
                 className="px-3 py-1.5 border border-slate-300 text-slate-500 hover:text-rose-600 hover:bg-rose-50 text-xs font-semibold rounded-none"
@@ -766,13 +774,15 @@ export const OrderDetailPage: React.FC = () => {
                 <h3 className="font-bold text-xs uppercase tracking-wider text-slate-800">Payment Audit & Transactions</h3>
                 <p className="text-xs text-slate-500">Record incoming advance payments, wire transfers, or cheques</p>
               </div>
-              <button
-                onClick={() => setPaymentModalOpen(true)}
-                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center space-x-1.5 rounded-none shadow-xs"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Record New Payment</span>
-              </button>
+              {canEditOrder && (
+                <button
+                  onClick={() => setPaymentModalOpen(true)}
+                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center space-x-1.5 rounded-none shadow-xs"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Record New Payment</span>
+                </button>
+              )}
             </div>
 
             {(() => {

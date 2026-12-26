@@ -30,6 +30,7 @@ import {
   Layers
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { Lead, Assignee } from './types';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { EditLeadModal } from './EditLeadModal';
@@ -51,6 +52,10 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({
 }) => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const { hasPermission } = useAuth();
+  const canEditLead = hasPermission('CRM', 'EDIT');
+  const canScheduleFollowUp = hasPermission('CRM', 'CREATE');
+  const canConvertOrder = hasPermission('CRM', 'EDIT') && hasPermission('ORDERS', 'CREATE');
   const [activeTab, setActiveTab] = useState<'overview' | 'quotations' | 'timeline' | 'followups'>('overview');
 
   // Modals state
@@ -160,41 +165,49 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           {!isConverted && !isLost && (
             <>
-              <button
-                onClick={() => setEditModalOpen(true)}
-                className="inline-flex items-center space-x-1.5 px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl transition-colors shadow-2xs"
-              >
-                <Edit className="w-3.5 h-3.5" />
-                <span>Edit</span>
-              </button>
+              {canEditLead && (
+                <>
+                  <button
+                    onClick={() => setEditModalOpen(true)}
+                    className="inline-flex items-center space-x-1.5 px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl transition-colors shadow-2xs"
+                  >
+                    <Edit className="w-3.5 h-3.5" />
+                    <span>Edit</span>
+                  </button>
 
-              <button
-                onClick={() => setStatusModalOpen(true)}
-                className="inline-flex items-center space-x-1.5 px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl transition-colors shadow-2xs"
-              >
-                <RefreshCw className="w-3.5 h-3.5 text-blue-600" />
-                <span>Change Status</span>
-              </button>
+                  <button
+                    onClick={() => setStatusModalOpen(true)}
+                    className="inline-flex items-center space-x-1.5 px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl transition-colors shadow-2xs"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Change Status</span>
+                  </button>
+                </>
+              )}
 
-              <button
-                onClick={() => setFollowUpModalOpen(true)}
-                className="inline-flex items-center space-x-1.5 px-3.5 py-2 bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-xl transition-colors"
-              >
-                <PhoneCall className="w-3.5 h-3.5" />
-                <span>Schedule Follow-up</span>
-              </button>
+              {canScheduleFollowUp && (
+                <button
+                  onClick={() => setFollowUpModalOpen(true)}
+                  className="inline-flex items-center space-x-1.5 px-3.5 py-2 bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-xl transition-colors"
+                >
+                  <PhoneCall className="w-3.5 h-3.5" />
+                  <span>Schedule Follow-up</span>
+                </button>
+              )}
 
-              <button
-                onClick={() => setConvertModalOpen(true)}
-                className="inline-flex items-center space-x-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm shadow-emerald-600/30 transition-colors"
-              >
-                <ShoppingBag className="w-4 h-4" />
-                <span>Convert to Order</span>
-              </button>
+              {canConvertOrder && (
+                <button
+                  onClick={() => setConvertModalOpen(true)}
+                  className="inline-flex items-center space-x-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm shadow-emerald-600/30 transition-colors"
+                >
+                  <ShoppingBag className="w-4 h-4" />
+                  <span>Convert to Order</span>
+                </button>
+              )}
             </>
           )}
 
-          {isLost && (
+          {isLost && canEditLead && (
             <button
               onClick={() => reopenMutation.mutate()}
               disabled={reopenMutation.isPending}
@@ -255,12 +268,14 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({
               </p>
             </div>
           </div>
-          <button
-            onClick={() => reopenMutation.mutate()}
-            className="px-3 py-1.5 bg-white border border-rose-300 hover:bg-rose-100 text-rose-800 font-semibold rounded-lg text-xs"
-          >
-            Reopen Lead
-          </button>
+          {canEditLead && (
+            <button
+              onClick={() => reopenMutation.mutate()}
+              className="px-3 py-1.5 bg-white border border-rose-300 hover:bg-rose-100 text-rose-800 font-semibold rounded-lg text-xs"
+            >
+              Reopen Lead
+            </button>
+          )}
         </div>
       )}
 

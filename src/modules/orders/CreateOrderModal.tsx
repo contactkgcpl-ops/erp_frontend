@@ -105,11 +105,9 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({
   const [assignedToId, setAssignedToId] = useState('');
   const [priority, setPriority] = useState<'LOW' | 'MEDIUM' | 'HIGH'>('MEDIUM');
   const [internalRemarks, setInternalRemarks] = useState('');
-  const [customerRemarks, setCustomerRemarks] = useState('');
 
   // State: Documents
   const [poNumber, setPoNumber] = useState('');
-  const [documentNotes, setDocumentNotes] = useState('');
 
   // Result state after creation
   const [createdOrderResult, setCreatedOrderResult] = useState<any>(null);
@@ -119,11 +117,11 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({
     if (initialLead) {
       setLeadId(initialLead.id || '');
       setLeadNumber(initialLead.leadNumber || '');
-      setLeadCompany(initialLead.companyName || initialLead.leadName || '');
+      setLeadCompany(initialLead.companyName || '');
 
       setSelectedCustomerId(initialLead.customerId || 'NEW');
-      setCustomerName(initialLead.companyName || initialLead.leadName || '');
-      setContactPerson(initialLead.contactPerson || initialLead.leadName || '');
+      setCustomerName(initialLead.companyName || '');
+      setContactPerson(initialLead.contactPerson || initialLead.companyName || '');
       setMobile(initialLead.mobile || '');
       setWhatsapp(initialLead.whatsapp || initialLead.mobile || '');
       setEmail(initialLead.email || '');
@@ -194,7 +192,6 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({
       setFreightCharges(Number(orderToEdit.freightCharges || 0));
       setPackagingCharges(Number(orderToEdit.packagingCharges || 0));
       setInternalRemarks(orderToEdit.internalRemarks || '');
-      setCustomerRemarks(orderToEdit.customerRemarks || '');
 
       if (orderToEdit.items && orderToEdit.items.length > 0) {
         setItems(
@@ -540,7 +537,6 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({
       priority,
       assignedToId: assignedToId || undefined,
       internalRemarks,
-      customerRemarks,
 
       overallDiscount: Number(overallDiscount || 0),
       otherCharges: Number(otherCharges || 0),
@@ -555,8 +551,7 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({
         unit: it.unit || 'KG',
         unitRate: Number(it.unitRate),
         discountPercent: Number(it.discountPercent || 0),
-        taxRate: Number(it.taxRate !== undefined ? it.taxRate : 18),
-        remarks: it.remarks || undefined
+        taxRate: Number(it.taxRate !== undefined ? it.taxRate : 18)
       })),
 
       documents: poNumber

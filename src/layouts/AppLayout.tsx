@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { io } from 'socket.io-client';
 import {
   LayoutDashboard,
   Users,
@@ -18,10 +20,12 @@ import {
   Receipt,
   KeyRound,
   CheckSquare,
-  CalendarClock
+  CalendarClock,
+  FolderKanban,
+  CheckCheck
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../services/api';
+import { api, API_BASE_URL } from '../services/api';
 import { GlobalSearchModal } from '../components/common/GlobalSearchModal';
 import { BarcodeScannerModal } from '../components/common/BarcodeScannerModal';
 
@@ -33,17 +37,91 @@ interface NavItem {
 }
 
 export const AppLayout: React.FC = () => {
-  const { user, logout, isLoggingOut, loginAt, hasPermission } = useAuth();
+  const { user, logout, isLoggingOut, loginAt, isClient, hasPermission } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [liveToast, setLiveToast] = useState<{ title: string; message: string; link?: string | null } | null>(null);
   const [changePassOpen, setChangePassOpen] = useState(false);
   const [passForm, setPassForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [passLoading, setPassLoading] = useState(false);
   const [passError, setPassError] = useState<string | null>(null);
   const location = useLocation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const notificationsQuery = useQuery<any[]>({
+    queryKey: ['notifications', user?.id],
+    enabled: Boolean(user?.id),
+    refetchInterval: 45_000,
+    queryFn: async () => (await api.get('/common/notifications')).data.data || []
+  });
+
+  const notifications = notificationsQuery.data || [];
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+
+  useEffect(() => {
+    if (!user?.id || !user?.company?.id) return;
+    const socketUrl = /^https?:\/\//i.test(API_BASE_URL)
+      ? API_BASE_URL.replace(/\/api\/v1$/, '')
+      : window.location.origin;
+
+    const socket = io(socketUrl, {
+      transports: ['websocket', 'polling'],
+      withCredentials: true
+    });
+
+    socket.on('connect', () => {
+      socket.emit('join_company', user.company.id);
+      socket.emit('join_user', user.id);
+    });
+
+    socket.on('notification', (payload: any) => {
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      queryClient.invalidateQueries({ queryKey: ['taskSummary'] });
+      queryClient.invalidateQueries({ queryKey: ['clientDashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['clientProjectDetail'] });
+      queryClient.invalidateQueries({ queryKey: ['projectsList'] });
+      queryClient.invalidateQueries({ queryKey: ['projectDetail'] });
+      if (payload?.title) {
+        setLiveToast({ title: payload.title, message: payload.message || '', link: payload.link });
+      }
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [user?.id, user?.company?.id, queryClient]);
+
+  useEffect(() => {
+    if (!liveToast) return;
+    const t = setTimeout(() => setLiveToast(null), 5000);
+    return () => clearTimeout(t);
+  }, [liveToast]);
+
+  const handleOpenNotification = async (notif: any) => {
+    setNotifOpen(false);
+    if (!notif.isRead) {
+      api.put(`/common/notifications/${notif.id}/read`).then(() => {
+        queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      }).catch(() => {});
+    }
+    if (notif.link) {
+      navigate(notif.link);
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await api.put('/common/notifications/read-all');
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    } catch {
+      // ignore
+    }
+  };
 
   // Close mobile drawer on route transition
   useEffect(() => {
@@ -68,7 +146,12 @@ export const AppLayout: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Main navigation items filtered strictly by user's RBAC permissions
+  // Main navigation items filtered strictly by userType (CLIENT vs STAFF) & RBAC permissions
+  const clientNavItems: NavItem[] = [
+    { name: 'My Projects', path: '/client/dashboard', icon: FolderKanban },
+    { name: 'My Tasks', path: '/tasks', icon: CheckSquare }
+  ];
+
   const allNavItems: NavItem[] = [
     { name: 'Dashboard', path: '/', icon: LayoutDashboard, permissionModule: 'DASHBOARD' },
     { name: 'Leads', path: '/leads', icon: Users, permissionModule: 'CRM' },
@@ -76,15 +159,18 @@ export const AppLayout: React.FC = () => {
     { name: 'Inventory', path: '/inventory', icon: PackageCheck, permissionModule: 'INVENTORY' },
     { name: 'Purchase / Procurement', path: '/purchase', icon: ShoppingCart, permissionModule: 'PURCHASE' },
     { name: 'Other Expenses', path: '/expenses', icon: Receipt, permissionModule: 'FINANCE' },
+    { name: 'Client Projects', path: '/projects', icon: FolderKanban, permissionModule: 'PROJECTS' },
     { name: 'Tasks', path: '/tasks', icon: CheckSquare },
     { name: 'Login & Sessions', path: '/sessions', icon: CalendarClock },
     { name: 'Users & Roles', path: '/users-roles', icon: ShieldCheck, permissionModule: 'SETTINGS' },
     { name: 'System Settings', path: '/settings', icon: Settings, permissionModule: 'SETTINGS' }
   ];
 
-  const navItems = allNavItems.filter(
-    (item) => !item.permissionModule || hasPermission(item.permissionModule, 'VIEW')
-  );
+  const navItems = isClient
+    ? clientNavItems
+    : allNavItems.filter(
+        (item) => !item.permissionModule || hasPermission(item.permissionModule, 'VIEW')
+      );
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -121,11 +207,13 @@ export const AppLayout: React.FC = () => {
   // Derive current active menu name from location.pathname
   const getCurrentMenuName = () => {
     const path = location.pathname;
+    if (path.startsWith('/client')) return 'Client Portal';
+    if (path.startsWith('/projects')) return 'Client Projects';
     if (path.startsWith('/inventory')) return 'Inventory';
     if (path.startsWith('/expenses')) return 'Other Expenses';
     if (path.startsWith('/purchase') || path.startsWith('/vendors') || path.startsWith('/suppliers')) return 'Purchase / Procurement';
     if (path.startsWith('/orders')) return 'Order';
-    if (path.startsWith('/tasks')) return 'Tasks';
+    if (path.startsWith('/tasks')) return isClient ? 'My Tasks' : 'Tasks';
     if (path.startsWith('/sessions')) return 'Login & Sessions';
     if (path.startsWith('/crm') || path.startsWith('/leads')) return 'Leads';
     if (path.startsWith('/users-roles')) return 'Users & Roles';
@@ -304,20 +392,87 @@ export const AppLayout: React.FC = () => {
               <Search className="w-4 h-4" />
             </button>
 
-            {/* Barcode/QR Scanner Trigger */}
-            <button
-              onClick={() => setScannerOpen(true)}
-              className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 relative group"
-              title="Open Barcode / QR Scanner"
-            >
-              <Camera className="w-4 h-4" />
-            </button>
+            {/* Barcode/QR Scanner Trigger (Staff Only) */}
+            {!isClient && (
+              <button
+                onClick={() => setScannerOpen(true)}
+                className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 relative group"
+                title="Open Barcode / QR Scanner"
+              >
+                <Camera className="w-4 h-4" />
+              </button>
+            )}
 
-            {/* Notification Bell */}
-            <button className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 relative">
-              <Bell className="w-4 h-4" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-blue-600 rounded-full" />
-            </button>
+            {/* Notification Bell + Dropdown */}
+            <div className="relative">
+              <button
+                onClick={() => {
+                  setNotifOpen((prev) => !prev);
+                  setProfileDropdownOpen(false);
+                }}
+                className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 relative"
+                title="Notifications"
+              >
+                <Bell className="w-4 h-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 bg-rose-600 text-white text-[9px] font-bold rounded-full flex items-center justify-center">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setNotifOpen(false)} />
+                  <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-xl border border-slate-200 z-40 overflow-hidden">
+                    <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+                      <span className="text-xs font-bold text-slate-900">
+                        Notifications ({unreadCount} unread)
+                      </span>
+                      {unreadCount > 0 && (
+                        <button
+                          onClick={handleMarkAllRead}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline"
+                        >
+                          <CheckCheck className="w-3.5 h-3.5" />
+                          <span>Mark all read</span>
+                        </button>
+                      )}
+                    </div>
+                    <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                      {notifications.length === 0 ? (
+                        <div className="py-8 px-4 text-center text-xs text-slate-400">
+                          No notifications yet.
+                        </div>
+                      ) : (
+                        notifications.map((n: any) => (
+                          <button
+                            key={n.id}
+                            onClick={() => handleOpenNotification(n)}
+                            className={`w-full text-left px-3.5 py-2.5 hover:bg-slate-50 transition-colors flex items-start gap-2.5 ${
+                              !n.isRead ? 'bg-blue-50/40' : 'bg-white'
+                            }`}
+                          >
+                            <span
+                              className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
+                                !n.isRead ? 'bg-blue-600' : 'bg-slate-200'
+                              }`}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-bold text-slate-900 truncate">{n.title}</p>
+                              <p className="text-[11px] text-slate-600 line-clamp-2 mt-0.5">{n.message}</p>
+                              <p className="text-[10px] text-slate-400 mt-1">
+                                {new Date(n.createdAt).toLocaleString('en-IN')}
+                              </p>
+                            </div>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
 
             <div className="h-5 w-px bg-slate-200" />
 
@@ -364,16 +519,18 @@ export const AppLayout: React.FC = () => {
                         </p>
                       )}
                     </div>
-                    <button
-                      onClick={() => {
-                        setProfileDropdownOpen(false);
-                        navigate('/sessions/my-history');
-                      }}
-                      className="w-full flex items-center px-4 py-2 text-xs text-slate-700 hover:bg-slate-50"
-                    >
-                      <CalendarClock className="w-3.5 h-3.5 mr-2 text-slate-400" />
-                      My Login History
-                    </button>
+                    {!isClient && (
+                      <button
+                        onClick={() => {
+                          setProfileDropdownOpen(false);
+                          navigate('/sessions/my-history');
+                        }}
+                        className="w-full flex items-center px-4 py-2 text-xs text-slate-700 hover:bg-slate-50"
+                      >
+                        <CalendarClock className="w-3.5 h-3.5 mr-2 text-slate-400" />
+                        My Login History
+                      </button>
+                    )}
                     <button
                       onClick={() => {
                         setProfileDropdownOpen(false);
@@ -420,6 +577,26 @@ export const AppLayout: React.FC = () => {
           <Outlet />
         </main>
       </div>
+
+      {/* Live Socket Notification Toast */}
+      {liveToast && (
+        <div
+          onClick={() => {
+            const target = liveToast.link;
+            setLiveToast(null);
+            if (target) navigate(target);
+          }}
+          className="fixed bottom-5 left-5 z-50 bg-slate-900 text-white border border-slate-700 shadow-2xl px-4 py-3 max-w-xs cursor-pointer hover:bg-slate-800 transition-colors"
+        >
+          <p className="text-xs font-bold flex items-center gap-1.5">
+            <Bell className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+            <span className="truncate">{liveToast.title}</span>
+          </p>
+          {liveToast.message && (
+            <p className="text-[11px] text-slate-300 line-clamp-2 mt-1">{liveToast.message}</p>
+          )}
+        </div>
+      )}
 
       {/* Global Modals */}
       <GlobalSearchModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} />

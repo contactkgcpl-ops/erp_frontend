@@ -2,10 +2,7 @@ export interface Lead {
   id: string;
   leadNumber: string;
   companyName: string;
-  leadName?: string;
-  industry?: string;
   website?: string;
-  country?: string;
   state?: string;
   city?: string;
   address?: string;

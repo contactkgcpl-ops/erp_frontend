@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { X, Loader2, Save, CheckSquare, AlertCircle, Calendar, UserCheck } from 'lucide-react';
 import { api } from '../../services/api';
+import { AttachmentList, AttachmentUploader } from '../../components/common/AttachmentUploader';
+import { SelectedAttachmentFile, buildMultipartFormData } from '../../utils/fileUpload';
 import {
   TASK_PRIORITIES,
   TASK_PRIORITY_META,
@@ -25,6 +27,9 @@ interface CreateEditTaskModalProps {
   editingTask?: TaskItem | null;
   assignableUsers: TaskUserRef[];
   currentUserId?: string;
+  isClientPortal?: boolean;
+  clientProjects?: Array<{ id: string; code: string; name: string }>;
+  defaultProjectId?: string;
   onSuccess?: (task: TaskItem, mode: 'create' | 'edit') => void;
 }
 
@@ -34,6 +39,9 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
   editingTask,
   assignableUsers,
   currentUserId,
+  isClientPortal = false,
+  clientProjects = [],
+  defaultProjectId = '',
   onSuccess
 }) => {
   const queryClient = useQueryClient();
@@ -46,13 +54,17 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
   const [taskDate, setTaskDate] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [assignedToId, setAssignedToId] = useState('');
+  const [projectId, setProjectId] = useState('');
+  const [isClientVisible, setIsClientVisible] = useState(false);
   const [remarks, setRemarks] = useState('');
+  const [attachments, setAttachments] = useState<SelectedAttachmentFile[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const editingTaskId = editingTask?.id || null;
 
   useEffect(() => {
     if (!isOpen) return;
     setErrorMsg(null);
+    setAttachments([]);
     if (editingTask) {
       setTitle(editingTask.title || '');
       setDescription(editingTask.description || '');
@@ -61,6 +73,8 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
       setTaskDate(toDateInputValue(editingTask.taskDate));
       setDueDate(toDateTimeLocalValue(editingTask.dueDate));
       setAssignedToId(editingTask.assignedToId || editingTask.assignedTo?.id || '');
+      setProjectId(editingTask.projectId || editingTask.project?.id || '');
+      setIsClientVisible(Boolean(editingTask.isClientVisible));
       setRemarks(editingTask.remarks || '');
     } else {
       setTitle('');
@@ -69,22 +83,29 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
       setStatus('TODO');
       setTaskDate(getTodayDateInputValue());
       setDueDate('');
-      setAssignedToId(currentUserId || '');
+      setAssignedToId(isClientPortal ? (assignableUsers[0]?.id || '') : (currentUserId || ''));
+      setProjectId(defaultProjectId || '');
+      setIsClientVisible(isClientPortal || Boolean(defaultProjectId));
       setRemarks('');
     }
     // Intentionally reset only when modal opens or switches target task,
     // so background query refetches do not wipe unsaved form edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, editingTaskId, currentUserId]);
+  }, [isOpen, editingTaskId, currentUserId, isClientPortal, defaultProjectId]);
 
   const mutation = useMutation({
     mutationFn: async (payload: TaskFormPayload) => {
+      const { attachments: selectedFiles = [], ...fields } = payload;
       if (isEdit && editingTask) {
         const statusChanged = payload.status !== editingTask.status;
-        const putPayload: TaskFormPayload = statusChanged
-          ? { ...payload, status: editingTask.status }
-          : payload;
-        const res = await api.put(`/tasks/${editingTask.id}`, putPayload);
+        const putFields = statusChanged
+          ? { ...fields, status: editingTask.status }
+          : fields;
+        const body =
+          selectedFiles.length > 0
+            ? buildMultipartFormData(putFields, selectedFiles)
+            : putFields;
+        const res = await api.put(`/tasks/${editingTask.id}`, body);
         let saved = (res.data?.data as TaskItem) || editingTask;
 
         if (statusChanged) {
@@ -105,12 +126,17 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
 
         return saved;
       }
-      const res = await api.post('/tasks', payload);
+      const body =
+        selectedFiles.length > 0 ? buildMultipartFormData(fields, selectedFiles) : fields;
+      const res = await api.post('/tasks', body);
       return res.data?.data as TaskItem;
     },
     onSuccess: (saved) => {
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
       queryClient.invalidateQueries({ queryKey: ['taskSummary'] });
+      queryClient.invalidateQueries({ queryKey: ['projectDetail'] });
+      queryClient.invalidateQueries({ queryKey: ['clientProjectDetail'] });
+      queryClient.invalidateQueries({ queryKey: ['clientDashboard'] });
       if (editingTask) {
         queryClient.invalidateQueries({ queryKey: ['taskDetail', editingTask.id] });
       }
@@ -177,7 +203,15 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
     if (assignedToId) {
       payload.assignedToId = assignedToId;
     }
+    if (projectId) {
+      payload.projectId = projectId;
+      if (!isClientPortal) payload.isClientVisible = isClientVisible;
+    } else if (isEdit && !isClientPortal) {
+      payload.projectId = null;
+      payload.isClientVisible = false;
+    }
     if (remarks.trim() || isEdit) payload.remarks = remarks.trim();
+    if (attachments.length > 0) payload.attachments = attachments;
 
     mutation.mutate(payload);
   };
@@ -200,12 +234,18 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
             </div>
             <div>
               <h2 className="text-sm font-bold text-slate-900 tracking-tight">
-                {isEdit ? `Edit Task — ${editingTask?.taskNumber || ''}` : 'Create New Task'}
+                {isEdit
+                  ? `Edit Task — ${editingTask?.taskNumber || ''}`
+                  : isClientPortal
+                    ? 'Assign Task to Super Admin'
+                    : 'Create New Task'}
               </h2>
               <p className="text-[11px] text-slate-500">
                 {isEdit
                   ? 'Update task details, priority, schedule, or assignee.'
-                  : 'Only title is required. Leave assignee empty to assign to yourself.'}
+                  : isClientPortal
+                    ? 'Submit a task request directly to your project Super Administrator.'
+                    : 'Only title is required. Leave assignee empty to assign to yourself.'}
               </p>
             </div>
           </div>
@@ -261,7 +301,7 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
           </div>
 
           {/* Priority & Status */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className={`grid grid-cols-1 ${isClientPortal && !isEdit ? '' : 'sm:grid-cols-2'} gap-4`}>
             <div>
               <label className="block font-bold text-slate-700 uppercase tracking-wider text-[10px] mb-1.5">
                 Priority
@@ -288,23 +328,66 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
               </div>
             </div>
 
-            <div>
-              <label className="block font-bold text-slate-700 uppercase tracking-wider text-[10px] mb-1.5">
-                Status
-              </label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as TaskStatus)}
-                className="w-full px-3 py-2 border border-slate-300 bg-white text-slate-900 font-semibold focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
-              >
-                {TASK_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {TASK_STATUS_META[s].label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {(!isClientPortal || isEdit) && (
+              <div>
+                <label className="block font-bold text-slate-700 uppercase tracking-wider text-[10px] mb-1.5">
+                  Status
+                </label>
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as TaskStatus)}
+                  disabled={isClientPortal}
+                  className="w-full px-3 py-2 border border-slate-300 bg-white text-slate-900 font-semibold focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 disabled:bg-slate-100"
+                >
+                  {TASK_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {TASK_STATUS_META[s].label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
+
+          {/* Client Project Selector */}
+          {clientProjects.length > 0 && (!isEdit || !isClientPortal) && (
+            <div className="space-y-2">
+              <div>
+                <label className="block font-bold text-slate-700 uppercase tracking-wider text-[10px] mb-1.5">
+                  Related Project (Optional)
+                </label>
+                <select
+                  value={projectId}
+                  onChange={(e) => {
+                    setProjectId(e.target.value);
+                    if (e.target.value && !isEdit && !isClientPortal) {
+                      setIsClientVisible(true);
+                    }
+                  }}
+                  className="w-full px-3 py-2 border border-slate-300 bg-white text-slate-900 focus:outline-none focus:border-blue-600"
+                >
+                  <option value="">General / No Client Project</option>
+                  {clientProjects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.code} — {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {!isClientPortal && projectId && editingTask?.source !== 'CLIENT' && (
+                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isClientVisible}
+                    onChange={(e) => setIsClientVisible(e.target.checked)}
+                    className="rounded-none border-slate-300 text-blue-600"
+                  />
+                  <span>Show this task in Client Portal</span>
+                </label>
+              )}
+            </div>
+          )}
 
           {/* Dates */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -339,17 +422,21 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
           <div>
             <label className="block font-bold text-slate-700 uppercase tracking-wider text-[10px] mb-1.5">
               <UserCheck className="w-3 h-3 inline mr-1 -mt-0.5 text-slate-400" />
-              Assign To
+              {isClientPortal ? 'Assign To (Super Admin Only)' : 'Assign To'}
             </label>
             <select
+              required={isClientPortal}
               value={assignedToId}
               onChange={(e) => setAssignedToId(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 bg-white text-slate-900 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
             >
-              {(!currentUserId || !assignableUsers.some((u) => u.id === currentUserId)) && (
+              {!isClientPortal && (!currentUserId || !assignableUsers.some((u) => u.id === currentUserId)) && (
                 <option value="">
                   {isEdit ? 'Keep current assignee' : 'Assign to myself (default)'}
                 </option>
+              )}
+              {isClientPortal && assignableUsers.length === 0 && (
+                <option value="">No Super Admin available</option>
               )}
               {editingTask?.assignedTo &&
                 !assignableUsers.some((u) => u.id === editingTask.assignedTo?.id) && (
@@ -367,8 +454,32 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
               ))}
             </select>
             <p className="text-[10px] text-slate-400 mt-1">
-              Parent users can assign tasks to sub-users; Super Admins can assign across the company.
+              {isClientPortal
+                ? 'Client task requests can only be assigned directly to Super Admin.'
+                : 'Parent users can assign tasks to sub-users; Super Admins can assign across the company.'}
             </p>
+          </div>
+
+          {/* Documents / Attachments */}
+          <div className="space-y-2 pt-1">
+            {isEdit && editingTask && Array.isArray(editingTask.attachments) && editingTask.attachments.length > 0 && (
+              <div className="space-y-1">
+                <span className="block font-bold text-slate-500 uppercase tracking-wider text-[10px]">
+                  Existing Documents ({editingTask.attachments.length})
+                </span>
+                <AttachmentList
+                  compact
+                  attachments={editingTask.attachments}
+                  getDownloadUrl={(att) => `/tasks/${editingTask.id}/attachments/${att.id}`}
+                />
+              </div>
+            )}
+            <AttachmentUploader
+              label={isEdit ? 'Upload Additional Documents' : 'Task Documents (Optional)'}
+              files={attachments}
+              onChange={setAttachments}
+              disabled={mutation.isPending}
+            />
           </div>
 
           {/* Remarks */}

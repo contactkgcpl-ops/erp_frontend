@@ -38,8 +38,6 @@ export const FollowUpsPage: React.FC<FollowUpsPageProps> = ({
     'today' | 'tomorrow' | 'overdue' | 'completed' | 'all'
   >('today');
 
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
   const [assignedFilter, setAssignedFilter] = useState('ALL');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [search, setSearch] = useState('');
@@ -53,14 +51,12 @@ export const FollowUpsPage: React.FC<FollowUpsPageProps> = ({
 
   // Follow-ups Query
   const { data, isLoading, refetch } = useQuery({
-    queryKey: ['followUps', activeTab, fromDate, toDate, assignedFilter, typeFilter, search, page, pageSize],
+    queryKey: ['followUps', activeTab, assignedFilter, typeFilter, search, page, pageSize],
     queryFn: async () => {
       const params = new URLSearchParams();
       params.append('tab', activeTab);
       params.append('page', String(page));
       params.append('limit', String(pageSize));
-      if (fromDate) params.append('fromDate', fromDate);
-      if (toDate) params.append('toDate', toDate);
       if (assignedFilter !== 'ALL') params.append('assignedToId', assignedFilter);
       if (typeFilter !== 'ALL') params.append('followUpType', typeFilter);
       if (search.trim()) params.append('search', search.trim());

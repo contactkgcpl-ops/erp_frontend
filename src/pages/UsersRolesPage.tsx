@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Building2,
   CalendarDays,
   CheckCircle,
   Edit3,
+  FolderKanban,
   GitBranch,
   Key,
   Loader2,
@@ -113,20 +115,38 @@ export const UsersRolesPage: React.FC = () => {
   // USER MANAGEMENT STATE
   // -------------------------------------------------------------
   const [userSearch, setUserSearch] = useState('');
+  const [userTypeFilter, setUserTypeFilter] = useState<'ALL' | 'STAFF' | 'CLIENT'>('ALL');
   const [userRoleFilter, setUserRoleFilter] = useState('ALL');
   const [userStatusFilter, setUserStatusFilter] = useState('ALL');
 
   const [userModalOpen, setUserModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<any | null>(null);
+  const [createdCredentialsBanner, setCreatedCredentialsBanner] = useState<{
+    email: string;
+    temporaryPassword: string;
+    companyName: string;
+  } | null>(null);
   const [userForm, setUserForm] = useState({
+    userType: 'STAFF' as 'STAFF' | 'CLIENT',
     firstName: '',
     lastName: '',
     email: '',
     password: '',
+    autoGeneratePassword: false,
+    mustChangePassword: false,
     phone: '',
     branchId: null as string | null,
     parentUserId: '',
-    roleIds: [] as string[]
+    roleIds: [] as string[],
+    clientCompanyName: '',
+    clientAddress: '',
+    clientNotes: '',
+    createInitialProject: false,
+    projectName: '',
+    projectCode: '',
+    projectStartDate: '',
+    projectExpectedEndDate: '',
+    projectDescription: ''
   });
 
   const [resetPassUser, setResetPassUser] = useState<any | null>(null);
@@ -167,7 +187,11 @@ export const UsersRolesPage: React.FC = () => {
         userSearch.trim() === '' ||
         `${u.firstName} ${u.lastName}`.toLowerCase().includes(userSearch.toLowerCase()) ||
         u.email.toLowerCase().includes(userSearch.toLowerCase()) ||
-        (u.phone && u.phone.includes(userSearch));
+        (u.phone && u.phone.includes(userSearch)) ||
+        (u.clientProfile?.companyName && u.clientProfile.companyName.toLowerCase().includes(userSearch.toLowerCase()));
+
+      const effectiveType = u.userType === 'CLIENT' ? 'CLIENT' : 'STAFF';
+      const matchType = userTypeFilter === 'ALL' || effectiveType === userTypeFilter;
 
       const matchRole =
         userRoleFilter === 'ALL' || (u.roles && u.roles.includes(userRoleFilter));
@@ -177,9 +201,9 @@ export const UsersRolesPage: React.FC = () => {
         (userStatusFilter === 'ACTIVE' && u.isActive) ||
         (userStatusFilter === 'DISABLED' && !u.isActive);
 
-      return matchSearch && matchRole && matchStatus;
+      return matchSearch && matchType && matchRole && matchStatus;
     });
-  }, [users, userSearch, userRoleFilter, userStatusFilter]);
+  }, [users, userSearch, userTypeFilter, userRoleFilter, userStatusFilter]);
 
   const invalidateAllUserRoleQueries = () => {
     queryClient.invalidateQueries({ queryKey: ['systemUsers'] });
@@ -188,6 +212,8 @@ export const UsersRolesPage: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: ['mySubUsers'] });
     queryClient.invalidateQueries({ queryKey: ['taskSubUsers'] });
     queryClient.invalidateQueries({ queryKey: ['taskAssignees'] });
+    queryClient.invalidateQueries({ queryKey: ['clientsList'] });
+    queryClient.invalidateQueries({ queryKey: ['projectsList'] });
     refreshProfile().catch(() => {});
   };
 
@@ -276,14 +302,26 @@ export const UsersRolesPage: React.FC = () => {
   const openAddUserModal = () => {
     setEditingUser(null);
     setUserForm({
+      userType: 'STAFF',
       firstName: '',
       lastName: '',
       email: '',
       password: '',
+      autoGeneratePassword: false,
+      mustChangePassword: false,
       phone: '',
       branchId: null,
       parentUserId: '',
-      roleIds: []
+      roleIds: [],
+      clientCompanyName: '',
+      clientAddress: '',
+      clientNotes: '',
+      createInitialProject: false,
+      projectName: '',
+      projectCode: '',
+      projectStartDate: '',
+      projectExpectedEndDate: '',
+      projectDescription: ''
     });
     setUserModalOpen(true);
   };
@@ -291,14 +329,26 @@ export const UsersRolesPage: React.FC = () => {
   const openEditUserModal = (u: any) => {
     setEditingUser(u);
     setUserForm({
+      userType: u.userType === 'CLIENT' ? 'CLIENT' : 'STAFF',
       firstName: u.firstName,
-      lastName: u.lastName,
+      lastName: u.lastName || '',
       email: u.email,
       password: '',
+      autoGeneratePassword: false,
+      mustChangePassword: Boolean(u.mustChangePassword),
       phone: u.phone || '',
       branchId: u.branchId ?? null,
       parentUserId: u.parentUserId || u.parentUser?.id || '',
-      roleIds: u.roleIds || []
+      roleIds: u.roleIds || [],
+      clientCompanyName: u.clientProfile?.companyName || '',
+      clientAddress: u.clientProfile?.address || '',
+      clientNotes: u.clientProfile?.notes || '',
+      createInitialProject: false,
+      projectName: '',
+      projectCode: '',
+      projectStartDate: '',
+      projectExpectedEndDate: '',
+      projectDescription: ''
     });
     setUserModalOpen(true);
   };
@@ -306,37 +356,89 @@ export const UsersRolesPage: React.FC = () => {
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const isClient = userForm.userType === 'CLIENT';
+      if (isClient && !userForm.clientCompanyName.trim()) {
+        alert('Client Company / Brand Name is required.');
+        return;
+      }
+
       if (editingUser) {
         await api.put(`/auth/users/${editingUser.id}`, {
+          userType: userForm.userType,
           firstName: userForm.firstName.trim(),
           lastName: userForm.lastName.trim(),
           email: userForm.email.trim(),
           phone: userForm.phone.trim(),
-          parentUserId: userForm.parentUserId || null,
-          roleIds: userForm.roleIds
+          ...(isClient
+            ? {
+                clientCompanyName: userForm.clientCompanyName.trim(),
+                clientAddress: userForm.clientAddress.trim(),
+                clientNotes: userForm.clientNotes.trim(),
+                mustChangePassword: userForm.mustChangePassword
+              }
+            : {
+                parentUserId: userForm.parentUserId || null,
+                roleIds: userForm.roleIds
+              })
         });
-        alert('User details and roles updated successfully!');
+        alert(isClient ? 'Client account updated successfully!' : 'User details and roles updated successfully!');
       } else {
-        if (
-          !userForm.password ||
-          userForm.password.length < 8 ||
-          !/[A-Za-z]/.test(userForm.password) ||
-          !/[0-9]/.test(userForm.password)
-        ) {
-          alert('Password must be at least 8 characters and include at least one letter and one number.');
-          return;
+        if (!isClient || !userForm.autoGeneratePassword) {
+          if (
+            !userForm.password ||
+            userForm.password.length < 8 ||
+            !/[A-Za-z]/.test(userForm.password) ||
+            !/[0-9]/.test(userForm.password)
+          ) {
+            alert('Password must be at least 8 characters and include at least one letter and one number.');
+            return;
+          }
         }
-        await api.post('/auth/users', {
+        const payload: any = {
+          userType: userForm.userType,
           email: userForm.email.trim(),
-          password: userForm.password,
           firstName: userForm.firstName.trim(),
           lastName: userForm.lastName.trim(),
           phone: userForm.phone.trim(),
-          branchId: userForm.branchId || null,
-          parentUserId: userForm.parentUserId || null,
-          roleIds: userForm.roleIds
-        });
-        alert('New user created and role(s) assigned successfully!');
+          ...(isClient
+            ? {
+                password: userForm.autoGeneratePassword ? undefined : userForm.password,
+                autoGeneratePassword: userForm.autoGeneratePassword,
+                mustChangePassword: userForm.mustChangePassword,
+                clientCompanyName: userForm.clientCompanyName.trim(),
+                clientAddress: userForm.clientAddress.trim() || undefined,
+                clientNotes: userForm.clientNotes.trim() || undefined,
+                ...(userForm.createInitialProject && userForm.projectName.trim()
+                  ? {
+                      project: {
+                        name: userForm.projectName.trim(),
+                        code: userForm.projectCode.trim() || undefined,
+                        description: userForm.projectDescription.trim() || undefined,
+                        startDate: userForm.projectStartDate || undefined,
+                        expectedEndDate: userForm.projectExpectedEndDate || undefined
+                      }
+                    }
+                  : {})
+              }
+            : {
+                password: userForm.password,
+                branchId: userForm.branchId || null,
+                parentUserId: userForm.parentUserId || null,
+                roleIds: userForm.roleIds
+              })
+        };
+
+        const res = await api.post('/auth/users', payload);
+        const createdData = res.data?.data;
+        if (isClient && createdData?.temporaryPassword) {
+          setCreatedCredentialsBanner({
+            email: createdData.email || userForm.email.trim(),
+            temporaryPassword: createdData.temporaryPassword,
+            companyName: userForm.clientCompanyName.trim()
+          });
+        } else {
+          alert(isClient ? 'Client portal user created successfully!' : 'New user created and role(s) assigned successfully!');
+        }
       }
       invalidateAllUserRoleQueries();
       setUserModalOpen(false);
@@ -669,20 +771,56 @@ export const UsersRolesPage: React.FC = () => {
       {/* ============================================================== */}
       {activeTab === 'users' && (
         <div className="space-y-4">
+          {createdCredentialsBanner && (
+            <div className="bg-emerald-50 border border-emerald-300 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div>
+                <p className="font-bold text-emerald-900">
+                  Client Portal Login Created for {createdCredentialsBanner.companyName}
+                </p>
+                <p className="text-emerald-800 mt-1 font-mono">
+                  Email: <strong>{createdCredentialsBanner.email}</strong> &nbsp;|&nbsp; Temporary Password:{' '}
+                  <strong className="bg-white px-2 py-0.5 border border-emerald-300 select-all">
+                    {createdCredentialsBanner.temporaryPassword}
+                  </strong>
+                </p>
+                <p className="text-[11px] text-emerald-700 mt-1">
+                  Share these credentials with your client. Save them now — the password is shown only once.
+                </p>
+              </div>
+              <button
+                onClick={() => setCreatedCredentialsBanner(null)}
+                className="px-3 py-1 bg-white border border-emerald-300 text-emerald-800 font-semibold hover:bg-emerald-100"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           <div className="bg-white p-3 border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="relative w-full max-w-sm">
               <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5" />
               <input
                 type="text"
-                placeholder="Search user by name, email or phone..."
+                placeholder="Search user, email, phone or client company..."
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
                 className="w-full pl-8 pr-3 py-1.5 border border-slate-200 text-xs focus:outline-none focus:border-blue-500"
               />
             </div>
 
-            <div className="flex items-center space-x-2">
-              <span className="text-slate-500 font-medium">Role:</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-slate-500 font-medium">Type:</span>
+              <select
+                value={userTypeFilter}
+                onChange={(e) => setUserTypeFilter(e.target.value as 'ALL' | 'STAFF' | 'CLIENT')}
+                className="p-1.5 border border-slate-200 bg-white text-xs"
+              >
+                <option value="ALL">All Types</option>
+                <option value="STAFF">Staff Only</option>
+                <option value="CLIENT">Clients Only</option>
+              </select>
+
+              <span className="text-slate-500 font-medium ml-1">Role:</span>
               <select
                 value={userRoleFilter}
                 onChange={(e) => setUserRoleFilter(e.target.value)}
@@ -696,7 +834,7 @@ export const UsersRolesPage: React.FC = () => {
                 ))}
               </select>
 
-              <span className="text-slate-500 font-medium ml-2">Status:</span>
+              <span className="text-slate-500 font-medium ml-1">Status:</span>
               <select
                 value={userStatusFilter}
                 onChange={(e) => setUserStatusFilter(e.target.value)}
@@ -742,15 +880,38 @@ export const UsersRolesPage: React.FC = () => {
                       <tr key={u.id} className="hover:bg-slate-50/70 transition-colors">
                         <td className="py-2.5 px-3">
                           <div className="flex items-center space-x-2.5">
-                            <div className="w-7 h-7 bg-blue-100 text-blue-700 font-bold rounded-full flex items-center justify-center text-xs uppercase">
+                            <div
+                              className={`w-7 h-7 font-bold rounded-full flex items-center justify-center text-xs uppercase ${
+                                u.userType === 'CLIENT'
+                                  ? 'bg-teal-100 text-teal-700'
+                                  : 'bg-blue-100 text-blue-700'
+                              }`}
+                            >
                               {u.firstName?.[0]}
                               {u.lastName?.[0]}
                             </div>
                             <div>
-                              <p className="font-semibold text-slate-900">
-                                {u.firstName} {u.lastName}
-                              </p>
+                              <div className="flex items-center gap-1.5">
+                                <p className="font-semibold text-slate-900">
+                                  {u.firstName} {u.lastName}
+                                </p>
+                                <span
+                                  className={`px-1.5 py-0.5 text-[9px] font-bold uppercase border ${
+                                    u.userType === 'CLIENT'
+                                      ? 'bg-teal-50 text-teal-700 border-teal-200'
+                                      : 'bg-slate-100 text-slate-600 border-slate-200'
+                                  }`}
+                                >
+                                  {u.userType === 'CLIENT' ? 'Client' : 'Staff'}
+                                </span>
+                              </div>
                               <p className="text-[11px] text-slate-500">{u.email}</p>
+                              {u.userType === 'CLIENT' && u.clientProfile?.companyName && (
+                                <p className="text-[10px] font-semibold text-teal-700 flex items-center gap-1 mt-0.5">
+                                  <Building2 className="w-3 h-3" />
+                                  <span>{u.clientProfile.companyName}</span>
+                                </p>
+                              )}
                             </div>
                           </div>
                         </td>
@@ -784,7 +945,7 @@ export const UsersRolesPage: React.FC = () => {
                             ) : (
                               <span className="text-amber-600 text-[11px] font-medium">No Role Assigned</span>
                             )}
-                            {canEdit && (
+                            {canEdit && u.userType !== 'CLIENT' && (
                               <button
                                 onClick={() => {
                                   setAssignRolesUser(u);
@@ -799,28 +960,48 @@ export const UsersRolesPage: React.FC = () => {
                         </td>
 
                         <td className="py-2.5 px-3">
-                          <div className="space-y-1">
-                            {u.parentUser ? (
-                              <div className="text-[11px]">
-                                <span className="text-slate-400">Reports to: </span>
-                                <span className="font-semibold text-slate-800">
-                                  {u.parentUser.firstName} {u.parentUser.lastName}
-                                </span>
-                              </div>
-                            ) : (
-                              <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-slate-100 text-slate-500 border border-slate-200">
-                                Top-level User
+                          {u.userType === 'CLIENT' ? (
+                            <div className="space-y-1">
+                              <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-teal-50 text-teal-700 border border-teal-200">
+                                Client Portal ({u.clientProfile?.projectsCount ?? 0} project
+                                {u.clientProfile?.projectsCount === 1 ? '' : 's'})
                               </span>
-                            )}
-                            {(u.subUsersCount ?? 0) > 0 && (
-                              <div>
-                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                  <Users className="w-2.5 h-2.5" />
-                                  {u.subUsersCount} sub-user{u.subUsersCount === 1 ? '' : 's'}
+                              {u.clientId && (
+                                <div>
+                                  <button
+                                    onClick={() => navigate(`/projects?clientId=${u.clientId}`)}
+                                    className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-700 hover:underline"
+                                  >
+                                    <FolderKanban className="w-3 h-3" />
+                                    <span>Manage Projects</span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="space-y-1">
+                              {u.parentUser ? (
+                                <div className="text-[11px]">
+                                  <span className="text-slate-400">Reports to: </span>
+                                  <span className="font-semibold text-slate-800">
+                                    {u.parentUser.firstName} {u.parentUser.lastName}
+                                  </span>
+                                </div>
+                              ) : (
+                                <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-slate-100 text-slate-500 border border-slate-200">
+                                  Top-level User
                                 </span>
-                              </div>
-                            )}
-                          </div>
+                              )}
+                              {(u.subUsersCount ?? 0) > 0 && (
+                                <div>
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                    <Users className="w-2.5 h-2.5" />
+                                    {u.subUsersCount} sub-user{u.subUsersCount === 1 ? '' : 's'}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </td>
 
                         <td className="py-2.5 px-3">
@@ -853,27 +1034,40 @@ export const UsersRolesPage: React.FC = () => {
                                 >
                                   <Edit3 className="w-3.5 h-3.5" />
                                 </button>
-                                <button
-                                  onClick={() => {
-                                    setAssignRolesUser(u);
-                                    setQuickRoleIds(Array.isArray(u.roleIds) ? [...u.roleIds] : []);
-                                  }}
-                                  title="Assign Roles"
-                                  className="p-1 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-slate-200"
-                                >
-                                  <Shield className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  onClick={() => {
-                                    setAssignParentUser(u);
-                                    setQuickParentId(u.parentUserId || u.parentUser?.id || '');
-                                    setQuickParentError(null);
-                                  }}
-                                  title="Change Parent User"
-                                  className="p-1 text-slate-500 hover:text-teal-600 hover:bg-teal-50 border border-slate-200"
-                                >
-                                  <UserCog className="w-3.5 h-3.5" />
-                                </button>
+                                {u.userType !== 'CLIENT' && (
+                                  <>
+                                    <button
+                                      onClick={() => {
+                                        setAssignRolesUser(u);
+                                        setQuickRoleIds(Array.isArray(u.roleIds) ? [...u.roleIds] : []);
+                                      }}
+                                      title="Assign Roles"
+                                      className="p-1 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-slate-200"
+                                    >
+                                      <Shield className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        setAssignParentUser(u);
+                                        setQuickParentId(u.parentUserId || u.parentUser?.id || '');
+                                        setQuickParentError(null);
+                                      }}
+                                      title="Change Parent User"
+                                      className="p-1 text-slate-500 hover:text-teal-600 hover:bg-teal-50 border border-slate-200"
+                                    >
+                                      <UserCog className="w-3.5 h-3.5" />
+                                    </button>
+                                  </>
+                                )}
+                                {u.userType === 'CLIENT' && u.clientId && (
+                                  <button
+                                    onClick={() => navigate(`/projects?clientId=${u.clientId}`)}
+                                    title="Manage Client Projects"
+                                    className="p-1 text-teal-600 hover:bg-teal-50 border border-teal-200"
+                                  >
+                                    <FolderKanban className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
                                 <button
                                   onClick={() => {
                                     setResetPassUser(u);
@@ -1035,7 +1229,7 @@ export const UsersRolesPage: React.FC = () => {
       {/* ============================================================== */}
       {userModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
-          <div className="bg-white max-w-lg w-full p-6 shadow-2xl border border-slate-200">
+          <div className="bg-white max-w-xl w-full max-h-[92vh] overflow-y-auto p-6 shadow-2xl border border-slate-200">
             <div className="flex justify-between items-center mb-4 pb-2 border-b border-slate-100">
               <h3 className="font-bold text-sm text-slate-900">
                 {editingUser
@@ -1048,9 +1242,75 @@ export const UsersRolesPage: React.FC = () => {
             </div>
 
             <form onSubmit={handleSaveUser} className="space-y-3 text-xs">
+              {isSuperAdmin && (
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">User Type *</label>
+                  <select
+                    value={userForm.userType}
+                    onChange={(e) =>
+                      setUserForm((prev) => ({
+                        ...prev,
+                        userType: e.target.value as 'STAFF' | 'CLIENT'
+                      }))
+                    }
+                    className="w-full p-2 border border-slate-200 bg-white text-xs font-semibold focus:outline-none focus:border-blue-500"
+                  >
+                    <option value="STAFF">Staff (Internal Employee)</option>
+                    <option value="CLIENT">Client (External Portal User)</option>
+                  </select>
+                </div>
+              )}
+
+              {userForm.userType === 'CLIENT' && (
+                <div className="p-3 bg-teal-50/60 border border-teal-200 space-y-3">
+                  <div>
+                    <label className="block font-semibold text-teal-900 mb-1">
+                      Client Company / Brand Name *
+                    </label>
+                    <input
+                      required
+                      value={userForm.clientCompanyName}
+                      onChange={(e) =>
+                        setUserForm({ ...userForm, clientCompanyName: e.target.value })
+                      }
+                      placeholder="e.g., ABC Pvt Ltd"
+                      className="w-full p-2 border border-teal-300 bg-white text-xs focus:outline-none focus:border-teal-600"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold text-teal-900 mb-1">Address</label>
+                      <input
+                        value={userForm.clientAddress}
+                        onChange={(e) =>
+                          setUserForm({ ...userForm, clientAddress: e.target.value })
+                        }
+                        placeholder="City, State"
+                        className="w-full p-2 border border-teal-200 bg-white text-xs focus:outline-none focus:border-teal-600"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-teal-900 mb-1">
+                        Internal Notes <span className="font-normal text-teal-700">(Hidden from Client)</span>
+                      </label>
+                      <input
+                        value={userForm.clientNotes}
+                        onChange={(e) =>
+                          setUserForm({ ...userForm, clientNotes: e.target.value })
+                        }
+                        placeholder="Private admin notes..."
+                        className="w-full p-2 border border-teal-200 bg-white text-xs focus:outline-none focus:border-teal-600"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">First Name *</label>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    {userForm.userType === 'CLIENT' ? 'Contact First Name *' : 'First Name *'}
+                  </label>
                   <input
                     required
                     value={userForm.firstName}
@@ -1059,9 +1319,11 @@ export const UsersRolesPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Last Name *</label>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    {userForm.userType === 'CLIENT' ? 'Contact Last Name' : 'Last Name *'}
+                  </label>
                   <input
-                    required
+                    required={userForm.userType !== 'CLIENT'}
                     value={userForm.lastName}
                     onChange={(e) => setUserForm({ ...userForm, lastName: e.target.value })}
                     className="w-full p-2 border border-slate-200 text-xs focus:outline-none focus:border-blue-500"
@@ -1071,7 +1333,7 @@ export const UsersRolesPage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Email Address *</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Email Address (Login ID) *</label>
                   <input
                     type="email"
                     required
@@ -1093,70 +1355,172 @@ export const UsersRolesPage: React.FC = () => {
               </div>
 
               {!editingUser && (
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Initial Password *</label>
-                  <input
-                    type="password"
-                    required
-                    value={userForm.password}
-                    onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
-                    placeholder="Min 8 chars (letters + numbers)"
-                    className="w-full p-2 border border-slate-200 text-xs focus:outline-none focus:border-blue-500"
-                  />
+                <div className="space-y-2">
+                  {userForm.userType === 'CLIENT' && (
+                    <label className="flex items-center space-x-2 text-xs text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={userForm.autoGeneratePassword}
+                        onChange={(e) =>
+                          setUserForm({ ...userForm, autoGeneratePassword: e.target.checked })
+                        }
+                        className="rounded-none border-slate-300 text-blue-600 focus:ring-0"
+                      />
+                      <span>Auto-generate strong temporary password (shown once after save)</span>
+                    </label>
+                  )}
+
+                  {!(userForm.userType === 'CLIENT' && userForm.autoGeneratePassword) && (
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Initial Password *</label>
+                      <input
+                        type="password"
+                        required
+                        value={userForm.password}
+                        onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
+                        placeholder="Min 8 chars (letters + numbers)"
+                        className="w-full p-2 border border-slate-200 text-xs focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Parent User (Reports To) <span className="text-slate-400 font-normal">— Optional</span>
-                </label>
-                <select
-                  value={userForm.parentUserId}
-                  onChange={(e) => setUserForm({ ...userForm, parentUserId: e.target.value })}
-                  className="w-full p-2 border border-slate-200 bg-white text-xs focus:outline-none focus:border-blue-500"
-                >
-                  <option value="">None (Top-Level User)</option>
-                  {users
-                    .filter((candidate: any) => !editingUser || candidate.id !== editingUser.id)
-                    .map((candidate: any) => (
-                      <option key={candidate.id} value={candidate.id}>
-                        {candidate.firstName} {candidate.lastName} ({candidate.email})
-                      </option>
-                    ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Assign Roles</label>
-                <div className="grid grid-cols-2 gap-2 border border-slate-200 p-2.5 max-h-40 overflow-y-auto">
-                  {roles.map((r: any) => {
-                    const checked = userForm.roleIds.includes(r.id);
-                    return (
-                      <label
-                        key={r.id}
-                        className={`flex items-center space-x-2 text-xs cursor-pointer p-1 border ${
-                          checked ? 'bg-blue-50 border-blue-200 font-semibold' : 'border-transparent hover:bg-slate-50'
-                        }`}
-                      >
+              {userForm.userType === 'CLIENT' && (
+                <div className="space-y-2">
+                  {!editingUser && (
+                    <div className="border border-slate-200 p-3 bg-slate-50 space-y-2">
+                      <label className="flex items-center space-x-2 text-xs font-semibold text-slate-800 cursor-pointer">
                         <input
                           type="checkbox"
-                          checked={checked}
-                          onChange={() =>
-                            setUserForm((prev) => ({
-                              ...prev,
-                              roleIds: checked
-                                ? prev.roleIds.filter((id) => id !== r.id)
-                                : [...prev.roleIds, r.id]
-                            }))
+                          checked={userForm.createInitialProject}
+                          onChange={(e) =>
+                            setUserForm({ ...userForm, createInitialProject: e.target.checked })
                           }
                           className="rounded-none border-slate-300 text-blue-600 focus:ring-0"
                         />
-                        <span className="text-slate-800 truncate">{r.name}</span>
+                        <span>Also Create Initial Project Now (Optional)</span>
                       </label>
-                    );
-                  })}
+
+                      {userForm.createInitialProject && (
+                        <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-200">
+                          <div>
+                            <label className="block font-semibold text-slate-700 mb-1">Project Name *</label>
+                            <input
+                              required
+                              value={userForm.projectName}
+                              onChange={(e) =>
+                                setUserForm({ ...userForm, projectName: e.target.value })
+                              }
+                              placeholder="e.g., ERP Implementation"
+                              className="w-full p-2 border border-slate-200 bg-white text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block font-semibold text-slate-700 mb-1">Project Code</label>
+                            <input
+                              value={userForm.projectCode}
+                              onChange={(e) =>
+                                setUserForm({ ...userForm, projectCode: e.target.value })
+                              }
+                              placeholder="Auto (PRJ-0001)"
+                              className="w-full p-2 border border-slate-200 bg-white text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block font-semibold text-slate-700 mb-1">Start Date</label>
+                            <input
+                              type="date"
+                              value={userForm.projectStartDate}
+                              onChange={(e) =>
+                                setUserForm({ ...userForm, projectStartDate: e.target.value })
+                              }
+                              className="w-full p-2 border border-slate-200 bg-white text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block font-semibold text-slate-700 mb-1">Expected End Date</label>
+                            <input
+                              type="date"
+                              value={userForm.projectExpectedEndDate}
+                              onChange={(e) =>
+                                setUserForm({ ...userForm, projectExpectedEndDate: e.target.value })
+                              }
+                              className="w-full p-2 border border-slate-200 bg-white text-xs"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="p-2.5 bg-blue-50 border border-blue-200 text-[11px] text-blue-800">
+                    Client accounts automatically receive the locked <strong>CLIENT</strong> portal role (view own projects &amp; assign tasks only to Super Admin). All internal ERP modules are blocked.
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {userForm.userType === 'STAFF' && (
+                <>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Parent User (Reports To) <span className="text-slate-400 font-normal">— Optional</span>
+                    </label>
+                    <select
+                      value={userForm.parentUserId}
+                      onChange={(e) => setUserForm({ ...userForm, parentUserId: e.target.value })}
+                      className="w-full p-2 border border-slate-200 bg-white text-xs focus:outline-none focus:border-blue-500"
+                    >
+                      <option value="">None (Top-Level User)</option>
+                      {users
+                        .filter(
+                          (candidate: any) =>
+                            candidate.userType !== 'CLIENT' &&
+                            (!editingUser || candidate.id !== editingUser.id)
+                        )
+                        .map((candidate: any) => (
+                          <option key={candidate.id} value={candidate.id}>
+                            {candidate.firstName} {candidate.lastName} ({candidate.email})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Assign Roles</label>
+                    <div className="grid grid-cols-2 gap-2 border border-slate-200 p-2.5 max-h-40 overflow-y-auto">
+                      {roles
+                        .filter((r: any) => r.code !== 'CLIENT')
+                        .map((r: any) => {
+                          const checked = userForm.roleIds.includes(r.id);
+                          return (
+                            <label
+                              key={r.id}
+                              className={`flex items-center space-x-2 text-xs cursor-pointer p-1 border ${
+                                checked ? 'bg-blue-50 border-blue-200 font-semibold' : 'border-transparent hover:bg-slate-50'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() =>
+                                  setUserForm((prev) => ({
+                                    ...prev,
+                                    roleIds: checked
+                                      ? prev.roleIds.filter((id) => id !== r.id)
+                                      : [...prev.roleIds, r.id]
+                                  }))
+                                }
+                                className="rounded-none border-slate-300 text-blue-600 focus:ring-0"
+                              />
+                              <span className="text-slate-800 truncate">{r.name}</span>
+                            </label>
+                          );
+                        })}
+                    </div>
+                  </div>
+                </>
+              )}
 
               <div className="pt-3 border-t border-slate-100 flex justify-end space-x-2">
                 <button
@@ -1167,7 +1531,11 @@ export const UsersRolesPage: React.FC = () => {
                   Cancel
                 </button>
                 <button type="submit" className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs">
-                  {editingUser ? 'Save Changes' : 'Create User'}
+                  {editingUser
+                    ? 'Save Changes'
+                    : userForm.userType === 'CLIENT'
+                      ? 'Create Client Login'
+                      : 'Create User'}
                 </button>
               </div>
             </form>

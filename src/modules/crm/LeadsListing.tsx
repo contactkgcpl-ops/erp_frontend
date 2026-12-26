@@ -25,6 +25,7 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { Lead, LeadMetrics, Assignee } from './types';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { AddLeadModal } from './AddLeadModal';
@@ -39,6 +40,9 @@ export const LeadsListing: React.FC<LeadsListingProps> = ({
   assignees
 }) => {
   const navigate = useNavigate();
+  const { hasPermission } = useAuth();
+  const canCreateLead = hasPermission('CRM', 'CREATE');
+  const canExportLead = hasPermission('CRM', 'EXPORT');
 
   // View Tab: 'active' | 'converted' | 'lost' | 'all'
   const [viewTab, setViewTab] = useState<'active' | 'converted' | 'lost' | 'all'>('active');
@@ -492,21 +496,25 @@ export const LeadsListing: React.FC<LeadsListingProps> = ({
 
         {/* Quick Buttons */}
         <div className="flex items-center space-x-2 shrink-0">
-          <button
-            onClick={handleExportExcel}
-            className="inline-flex items-center space-x-1.5 px-3 py-1.5 border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg transition-colors"
-          >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
-            <span>Export Excel</span>
-          </button>
+          {canExportLead && (
+            <button
+              onClick={handleExportExcel}
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg transition-colors"
+            >
+              <Download className="w-3.5 h-3.5 text-slate-500" />
+              <span>Export Excel</span>
+            </button>
+          )}
 
-          <button
-            onClick={() => setAddModalOpen(true)}
-            className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-sm shadow-blue-600/30 transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Lead</span>
-          </button>
+          {canCreateLead && (
+            <button
+              onClick={() => setAddModalOpen(true)}
+              className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-sm shadow-blue-600/30 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Lead</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -580,7 +588,7 @@ export const LeadsListing: React.FC<LeadsListingProps> = ({
                         {l.leadNumber}
                       </td>
                       <td className="px-4 py-3 font-semibold text-slate-900 max-w-xs truncate">
-                        {l.companyName || l.leadName}
+                        {l.companyName}
                       </td>
                       <td className="px-4 py-3 text-slate-700 whitespace-nowrap">
                         {l.contactPerson}
@@ -737,7 +745,7 @@ export const LeadsListing: React.FC<LeadsListingProps> = ({
                         {l.leadNumber}
                       </td>
                       <td className="px-4 py-3 font-semibold text-slate-900 max-w-xs truncate">
-                        {l.companyName || l.leadName}
+                        {l.companyName}
                       </td>
                       <td className="px-4 py-3 text-slate-700 whitespace-nowrap">
                         {l.contactPerson}

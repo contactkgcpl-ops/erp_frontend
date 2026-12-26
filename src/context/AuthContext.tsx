@@ -15,6 +15,10 @@ export interface User {
   lastName: string;
   phone?: string;
   avatarUrl?: string | null;
+  userType?: 'STAFF' | 'CLIENT';
+  clientId?: string | null;
+  clientCompanyName?: string | null;
+  mustChangePassword?: boolean;
   parentUserId?: string | null;
   parentUser?: ParentUserRef | null;
   subUsersCount?: number;
@@ -49,6 +53,7 @@ interface AuthContextType {
   loginAt: string | null;
   isLoading: boolean;
   isLoggingOut: boolean;
+  isClient: boolean;
   login: (token: string, user: User, meta?: LoginSessionMeta) => void;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -182,8 +187,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const isClient = Boolean(
+    user && (user.userType === 'CLIENT' || user.roles?.includes('CLIENT'))
+  );
+
   const hasPermission = (module: string, action: string): boolean => {
     if (!user) return false;
+    if (isClient) {
+      const modUpper = module.toUpperCase();
+      if (!['CLIENT_PORTAL', 'PROJECTS', 'TASKS'].includes(modUpper)) return false;
+    }
     if (user.roles?.includes('SUPER_ADMIN') || user.permissions?.includes('*')) return true;
 
     const key = `${module.toUpperCase()}:${action.toUpperCase()}`;
@@ -201,6 +214,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginAt,
         isLoading,
         isLoggingOut,
+        isClient,
         login,
         logout,
         refreshProfile,

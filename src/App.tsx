@@ -13,6 +13,9 @@ import { InventoryPage } from './pages/InventoryPage';
 import { ExpensesPage } from './pages/ExpensesPage';
 import { TasksPage } from './pages/TasksPage';
 import { SessionsPage } from './pages/SessionsPage';
+import { ClientProjectsPage } from './pages/ClientProjectsPage';
+import { ClientDashboardPage } from './pages/ClientDashboardPage';
+import { ClientProjectDetailPage } from './pages/ClientProjectDetailPage';
 import { OrdersPage } from './modules/orders/OrdersPage';
 import { OrderDetailPage } from './modules/orders/OrderDetailPage';
 import { OrderAnalyticsPage } from './modules/orders/OrderAnalyticsPage';
@@ -65,8 +68,25 @@ const PermissionRoute: React.FC<{ module: string; action?: string; children: Rea
   return <>{children}</>;
 };
 
+const StaffOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isClient } = useAuth();
+  if (isClient) {
+    return <Navigate to="/client/dashboard" replace />;
+  }
+  return <>{children}</>;
+};
+
+const ClientOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isClient } = useAuth();
+  if (!isClient) {
+    return <Navigate to="/" replace />;
+  }
+  return <>{children}</>;
+};
+
 const HomeRedirectRoute: React.FC = () => {
-  const { hasPermission } = useAuth();
+  const { hasPermission, isClient } = useAuth();
+  if (isClient) return <Navigate to="/client/dashboard" replace />;
   if (hasPermission('DASHBOARD', 'VIEW')) return <DashboardPage />;
   if (hasPermission('CRM', 'VIEW')) return <Navigate to="/leads" replace />;
   return <Navigate to="/tasks" replace />;
@@ -90,40 +110,43 @@ export const App: React.FC = () => {
               }
             >
               <Route index element={<HomeRedirectRoute />} />
-              <Route path="crm" element={<Navigate to="/leads" replace />} />
-              <Route path="crm/leads" element={<Navigate to="/leads" replace />} />
-              <Route path="crm/follow-ups" element={<Navigate to="/leads/follow-ups" replace />} />
-              <Route path="crm/leads/:id" element={<PermissionRoute module="CRM"><CRMPage /></PermissionRoute>} />
-              <Route path="leads" element={<PermissionRoute module="CRM"><CRMPage /></PermissionRoute>} />
-              <Route path="leads/follow-ups" element={<PermissionRoute module="CRM"><CRMPage /></PermissionRoute>} />
-              <Route path="leads/:id" element={<PermissionRoute module="CRM"><CRMPage /></PermissionRoute>} />
+              <Route path="client/dashboard" element={<ClientOnlyRoute><ClientDashboardPage /></ClientOnlyRoute>} />
+              <Route path="client/projects/:id" element={<ClientOnlyRoute><ClientProjectDetailPage /></ClientOnlyRoute>} />
+              <Route path="projects" element={<StaffOnlyRoute><PermissionRoute module="PROJECTS"><ClientProjectsPage /></PermissionRoute></StaffOnlyRoute>} />
+              <Route path="crm" element={<StaffOnlyRoute><Navigate to="/leads" replace /></StaffOnlyRoute>} />
+              <Route path="crm/leads" element={<StaffOnlyRoute><Navigate to="/leads" replace /></StaffOnlyRoute>} />
+              <Route path="crm/follow-ups" element={<StaffOnlyRoute><Navigate to="/leads/follow-ups" replace /></StaffOnlyRoute>} />
+              <Route path="crm/leads/:id" element={<StaffOnlyRoute><PermissionRoute module="CRM"><CRMPage /></PermissionRoute></StaffOnlyRoute>} />
+              <Route path="leads" element={<StaffOnlyRoute><PermissionRoute module="CRM"><CRMPage /></PermissionRoute></StaffOnlyRoute>} />
+              <Route path="leads/follow-ups" element={<StaffOnlyRoute><PermissionRoute module="CRM"><CRMPage /></PermissionRoute></StaffOnlyRoute>} />
+              <Route path="leads/:id" element={<StaffOnlyRoute><PermissionRoute module="CRM"><CRMPage /></PermissionRoute></StaffOnlyRoute>} />
               <Route path="tasks" element={<TasksPage />} />
               <Route path="tasks/my-tasks" element={<TasksPage />} />
-              <Route path="tasks/team-tasks" element={<TasksPage />} />
+              <Route path="tasks/team-tasks" element={<StaffOnlyRoute><TasksPage /></StaffOnlyRoute>} />
               <Route path="tasks/:id" element={<TasksPage />} />
-              <Route path="sessions" element={<SessionsPage />} />
-              <Route path="sessions/calendar" element={<SessionsPage />} />
-              <Route path="sessions/logs" element={<SessionsPage />} />
-              <Route path="sessions/my-history" element={<SessionsPage />} />
-              <Route path="sessions/live" element={<SessionsPage />} />
-              <Route path="sessions/hierarchy" element={<SessionsPage />} />
-              <Route path="orders" element={<PermissionRoute module="ORDERS"><OrdersPage /></PermissionRoute>} />
-              <Route path="orders/analytics" element={<PermissionRoute module="ORDERS"><OrderAnalyticsPage /></PermissionRoute>} />
-              <Route path="orders/dashboard" element={<PermissionRoute module="ORDERS"><OrderAnalyticsPage /></PermissionRoute>} />
-              <Route path="orders/:id" element={<PermissionRoute module="ORDERS"><OrderDetailPage /></PermissionRoute>} />
-              <Route path="sales" element={<Navigate to="/orders" replace />} />
-              <Route path="purchase" element={<PermissionRoute module="PURCHASE"><PurchasePage /></PermissionRoute>} />
-              <Route path="purchase/:tab" element={<PermissionRoute module="PURCHASE"><PurchasePage /></PermissionRoute>} />
-              <Route path="vendors" element={<Navigate to="/purchase/vendors" replace />} />
-              <Route path="suppliers" element={<Navigate to="/purchase/vendors" replace />} />
-              <Route path="inventory" element={<PermissionRoute module="INVENTORY"><InventoryPage /></PermissionRoute>} />
-              <Route path="inventory/:tab" element={<PermissionRoute module="INVENTORY"><InventoryPage /></PermissionRoute>} />
-              <Route path="expenses" element={<PermissionRoute module="FINANCE"><ExpensesPage /></PermissionRoute>} />
-              <Route path="users-roles" element={<PermissionRoute module="SETTINGS"><UsersRolesPage /></PermissionRoute>} />
-              <Route path="users-roles/roles" element={<PermissionRoute module="SETTINGS"><UsersRolesPage /></PermissionRoute>} />
-              <Route path="users-roles/users" element={<PermissionRoute module="SETTINGS"><UsersRolesPage /></PermissionRoute>} />
-              <Route path="users-roles/hierarchy" element={<PermissionRoute module="SETTINGS"><UsersRolesPage /></PermissionRoute>} />
-              <Route path="settings" element={<PermissionRoute module="SETTINGS"><SettingsPage /></PermissionRoute>} />
+              <Route path="sessions" element={<StaffOnlyRoute><SessionsPage /></StaffOnlyRoute>} />
+              <Route path="sessions/calendar" element={<StaffOnlyRoute><SessionsPage /></StaffOnlyRoute>} />
+              <Route path="sessions/logs" element={<StaffOnlyRoute><SessionsPage /></StaffOnlyRoute>} />
+              <Route path="sessions/my-history" element={<StaffOnlyRoute><SessionsPage /></StaffOnlyRoute>} />
+              <Route path="sessions/live" element={<StaffOnlyRoute><SessionsPage /></StaffOnlyRoute>} />
+              <Route path="sessions/hierarchy" element={<StaffOnlyRoute><SessionsPage /></StaffOnlyRoute>} />
+              <Route path="orders" element={<StaffOnlyRoute><PermissionRoute module="ORDERS"><OrdersPage /></PermissionRoute></StaffOnlyRoute>} />
+              <Route path="orders/analytics" element={<StaffOnlyRoute><PermissionRoute module="ORDERS"><OrderAnalyticsPage /></PermissionRoute></StaffOnlyRoute>} />
+              <Route path="orders/dashboard" element={<StaffOnlyRoute><PermissionRoute module="ORDERS"><OrderAnalyticsPage /></PermissionRoute></StaffOnlyRoute>} />
+              <Route path="orders/:id" element={<StaffOnlyRoute><PermissionRoute module="ORDERS"><OrderDetailPage /></PermissionRoute></StaffOnlyRoute>} />
+              <Route path="sales" element={<StaffOnlyRoute><Navigate to="/orders" replace /></StaffOnlyRoute>} />
+              <Route path="purchase" element={<StaffOnlyRoute><PermissionRoute module="PURCHASE"><PurchasePage /></PermissionRoute></StaffOnlyRoute>} />
+              <Route path="purchase/:tab" element={<StaffOnlyRoute><PermissionRoute module="PURCHASE"><PurchasePage /></PermissionRoute></StaffOnlyRoute>} />
+              <Route path="vendors" element={<StaffOnlyRoute><Navigate to="/purchase/vendors" replace /></StaffOnlyRoute>} />
+              <Route path="suppliers" element={<StaffOnlyRoute><Navigate to="/purchase/vendors" replace /></StaffOnlyRoute>} />
+              <Route path="inventory" element={<StaffOnlyRoute><PermissionRoute module="INVENTORY"><InventoryPage /></PermissionRoute></StaffOnlyRoute>} />
+              <Route path="inventory/:tab" element={<StaffOnlyRoute><PermissionRoute module="INVENTORY"><InventoryPage /></PermissionRoute></StaffOnlyRoute>} />
+              <Route path="expenses" element={<StaffOnlyRoute><PermissionRoute module="FINANCE"><ExpensesPage /></PermissionRoute></StaffOnlyRoute>} />
+              <Route path="users-roles" element={<StaffOnlyRoute><PermissionRoute module="SETTINGS"><UsersRolesPage /></PermissionRoute></StaffOnlyRoute>} />
+              <Route path="users-roles/roles" element={<StaffOnlyRoute><PermissionRoute module="SETTINGS"><UsersRolesPage /></PermissionRoute></StaffOnlyRoute>} />
+              <Route path="users-roles/users" element={<StaffOnlyRoute><PermissionRoute module="SETTINGS"><UsersRolesPage /></PermissionRoute></StaffOnlyRoute>} />
+              <Route path="users-roles/hierarchy" element={<StaffOnlyRoute><PermissionRoute module="SETTINGS"><UsersRolesPage /></PermissionRoute></StaffOnlyRoute>} />
+              <Route path="settings" element={<StaffOnlyRoute><PermissionRoute module="SETTINGS"><SettingsPage /></PermissionRoute></StaffOnlyRoute>} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

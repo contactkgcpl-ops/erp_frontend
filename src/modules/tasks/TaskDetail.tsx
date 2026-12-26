@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -15,11 +15,19 @@ import {
   UserCheck,
   User,
   FileText,
+  Paperclip,
   RefreshCw,
   AlertCircle,
   Hash
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
+import { AttachmentList, AttachmentUploader } from '../../components/common/AttachmentUploader';
+import {
+  SelectedAttachmentFile,
+  buildMultipartFormData,
+  validateSelectedFiles
+} from '../../utils/fileUpload';
 import {
   TASK_STATUSES,
   TASK_STATUS_META,
@@ -46,6 +54,7 @@ interface TaskDetailProps {
   onBack: () => void;
   assignableUsers: TaskUserRef[];
   currentUserId?: string;
+  isClientPortal?: boolean;
   onNotify?: (message: string, tone?: 'success' | 'error') => void;
 }
 
@@ -54,11 +63,17 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
   onBack,
   assignableUsers,
   currentUserId,
+  isClientPortal = false,
   onNotify
 }) => {
+  const { user } = useAuth();
   const queryClient = useQueryClient();
+  const docUploadRef = useRef<HTMLInputElement>(null);
   const [activePanel, setActivePanel] = useState<'comments' | 'timeline'>('comments');
   const [commentText, setCommentText] = useState('');
+  const [isInternalComment, setIsInternalComment] = useState(false);
+  const [commentFiles, setCommentFiles] = useState<SelectedAttachmentFile[]>([]);
+  const [deletingAttId, setDeletingAttId] = useState<string | null>(null);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [pendingStatus, setPendingStatus] = useState<TaskStatus | undefined>(undefined);
@@ -84,14 +99,32 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
   });
 
   const addCommentMutation = useMutation({
-    mutationFn: async (text: string) => {
-      const res = await api.post(`/tasks/${taskId}/comments`, { comment: text });
+    mutationFn: async ({
+      text,
+      isInternal,
+      attachments
+    }: {
+      text: string;
+      isInternal: boolean;
+      attachments: SelectedAttachmentFile[];
+    }) => {
+      const fields = {
+        comment: text,
+        ...(isClientPortal ? {} : { isInternal })
+      };
+      const body =
+        attachments.length > 0 ? buildMultipartFormData(fields, attachments) : fields;
+      const res = await api.post(`/tasks/${taskId}/comments`, body);
       return res.data;
     },
     onSuccess: () => {
       setCommentText('');
+      setIsInternalComment(false);
+      setCommentFiles([]);
       refetch();
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      queryClient.invalidateQueries({ queryKey: ['projectDetail'] });
+      queryClient.invalidateQueries({ queryKey: ['clientProjectDetail'] });
       onNotify?.('Comment added to task', 'success');
     },
     onError: (err: any) => {
@@ -99,11 +132,76 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
     }
   });
 
+  const uploadDocsMutation = useMutation({
+    mutationFn: async (attachments: SelectedAttachmentFile[]) => {
+      const body = buildMultipartFormData({}, attachments);
+      const res = await api.post(`/tasks/${taskId}/attachments`, body);
+      return res.data;
+    },
+    onSuccess: () => {
+      refetch();
+      queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      queryClient.invalidateQueries({ queryKey: ['projectDetail'] });
+      onNotify?.('Document(s) uploaded', 'success');
+    },
+    onError: (err: any) => {
+      onNotify?.(getApiErrorMessage(err, 'Failed to upload documents'), 'error');
+    }
+  });
+
+  const deleteDocMutation = useMutation({
+    mutationFn: async (attachmentId: string) => {
+      setDeletingAttId(attachmentId);
+      await api.delete(`/tasks/${taskId}/attachments/${attachmentId}`);
+    },
+    onSuccess: () => {
+      setDeletingAttId(null);
+      refetch();
+      queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      onNotify?.('Document removed', 'success');
+    },
+    onError: (err: any) => {
+      setDeletingAttId(null);
+      onNotify?.(getApiErrorMessage(err, 'Failed to delete document'), 'error');
+    }
+  });
+
+  const handleTaskDocSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = e.target.files;
+    if (!picked || picked.length === 0) return;
+    try {
+      const parsed = validateSelectedFiles(picked, 0, 5);
+      uploadDocsMutation.mutate(parsed);
+    } catch (err: any) {
+      onNotify?.(err?.message || 'Unable to read selected files', 'error');
+    } finally {
+      if (docUploadRef.current) docUploadRef.current.value = '';
+    }
+  };
+
+  const cancelTaskMutation = useMutation({
+    mutationFn: async () => api.patch(`/tasks/${taskId}/status`, { status: 'CANCELLED', comment: 'Cancelled by client' }),
+    onSuccess: () => {
+      refetch();
+      queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      queryClient.invalidateQueries({ queryKey: ['taskSummary'] });
+      queryClient.invalidateQueries({ queryKey: ['clientDashboard'] });
+      onNotify?.('Task cancelled', 'success');
+    },
+    onError: (err: any) => {
+      onNotify?.(getApiErrorMessage(err, 'Failed to cancel task'), 'error');
+    }
+  });
+
   const handleCommentSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = commentText.trim();
-    if (!trimmed) return;
-    addCommentMutation.mutate(trimmed);
+    if (!trimmed && commentFiles.length === 0) return;
+    addCommentMutation.mutate({
+      text: trimmed,
+      isInternal: isInternalComment,
+      attachments: commentFiles
+    });
   };
 
   if (isLoading) {
@@ -217,6 +315,16 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
               </span>
               <TaskStatusBadge status={task.status} />
               <TaskPriorityBadge priority={task.priority} />
+              {task.source === 'CLIENT' && (
+                <span className="inline-flex items-center px-2 py-0.5 bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-bold uppercase">
+                  Client Request{task.client?.companyName ? ` • ${task.client.companyName}` : ''}
+                </span>
+              )}
+              {task.project && (
+                <span className="inline-flex items-center px-2 py-0.5 bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-mono font-semibold">
+                  {task.project.code}: {task.project.name}
+                </span>
+              )}
               {overdue && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-rose-600 text-white text-[10px] font-bold uppercase tracking-wide">
                   <AlertTriangle className="w-3 h-3" />
@@ -262,6 +370,19 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
             >
               <Edit3 className="w-3.5 h-3.5 text-slate-600" />
               Edit
+            </button>
+          )}
+          {isClientPortal && task.canCancel && task.status === 'TODO' && (
+            <button
+              onClick={() => {
+                if (confirm('Cancel this pending task request?')) {
+                  cancelTaskMutation.mutate();
+                }
+              }}
+              disabled={cancelTaskMutation.isPending}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition-colors"
+            >
+              Cancel Request
             </button>
           )}
           {canDelete && (
@@ -349,6 +470,55 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
                   <p className="text-xs text-slate-400 italic">No remarks added.</p>
                 )}
               </div>
+
+              {/* Task Documents */}
+              <div className="pt-3 border-t border-slate-100 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                    <Paperclip className="w-3 h-3 text-blue-600" />
+                    <span>
+                      Task Documents ({(task.attachments || []).filter((a) => !a.commentId).length})
+                    </span>
+                  </p>
+                  {task.canEdit !== false && (
+                    <>
+                      <input
+                        ref={docUploadRef}
+                        type="file"
+                        multiple
+                        onChange={handleTaskDocSelect}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={uploadDocsMutation.isPending}
+                        onClick={() => docUploadRef.current?.click()}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold"
+                      >
+                        {uploadDocsMutation.isPending ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Paperclip className="w-3 h-3 text-blue-600" />
+                        )}
+                        <span>Upload Documents</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+                {(task.attachments || []).filter((a) => !a.commentId).length === 0 ? (
+                  <p className="text-xs text-slate-400 italic">No documents uploaded on this task.</p>
+                ) : (
+                  <AttachmentList
+                    attachments={(task.attachments || []).filter((a) => !a.commentId)}
+                    getDownloadUrl={(att) => `/tasks/${taskId}/attachments/${att.id}`}
+                    canDelete={(att) =>
+                      task.canEdit !== false && (!isClientPortal || att.uploadedById === user?.id)
+                    }
+                    onDelete={(att) => deleteDocMutation.mutate(att.id)}
+                    deletingId={deletingAttId}
+                  />
+                )}
+              </div>
             </div>
           </div>
 
@@ -390,7 +560,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
             {activePanel === 'comments' ? (
               <div className="p-5 space-y-4">
                 {/* Add Comment Composer */}
-                <form onSubmit={handleCommentSubmit} className="space-y-2">
+                <form onSubmit={handleCommentSubmit} className="space-y-2.5">
                   <textarea
                     rows={3}
                     maxLength={2000}
@@ -398,21 +568,52 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
                     value={commentText}
                     onChange={(e) => setCommentText(e.target.value)}
                     onKeyDown={(e) => {
-                      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && commentText.trim() && !addCommentMutation.isPending) {
+                      if (
+                        (e.ctrlKey || e.metaKey) &&
+                        e.key === 'Enter' &&
+                        (commentText.trim() || commentFiles.length > 0) &&
+                        !addCommentMutation.isPending
+                      ) {
                         e.preventDefault();
-                        addCommentMutation.mutate(commentText.trim());
+                        addCommentMutation.mutate({
+                          text: commentText.trim(),
+                          isInternal: isInternalComment,
+                          attachments: commentFiles
+                        });
                       }
                     }}
                     placeholder="Write an update or follow-up comment... (Ctrl+Enter to post)"
                     className="w-full px-3 py-2.5 border border-slate-300 text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 resize-none disabled:bg-slate-50 disabled:opacity-60"
                   />
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-slate-400">
-                      Comments are visible to everyone who can view this task.
-                    </span>
+                  <AttachmentUploader
+                    compact
+                    label="Attach Documents to Comment"
+                    files={commentFiles}
+                    onChange={setCommentFiles}
+                    disabled={addCommentMutation.isPending}
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {!isClientPortal && (task.clientId || task.isClientVisible) ? (
+                      <label className="flex items-center gap-1.5 text-[11px] font-medium text-amber-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={isInternalComment}
+                          onChange={(e) => setIsInternalComment(e.target.checked)}
+                          className="rounded-none border-slate-300 text-amber-600"
+                        />
+                        <span>Internal Note (Hidden from Client)</span>
+                      </label>
+                    ) : (
+                      <span className="text-[11px] text-slate-400">
+                        Comments are visible to everyone who can view this task.
+                      </span>
+                    )}
                     <button
                       type="submit"
-                      disabled={!commentText.trim() || addCommentMutation.isPending}
+                      disabled={
+                        (!commentText.trim() && commentFiles.length === 0) ||
+                        addCommentMutation.isPending
+                      }
                       className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50"
                     >
                       {addCommentMutation.isPending ? (
@@ -444,9 +645,16 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                              <span className="text-xs font-bold text-slate-900">
-                                {formatUserName(author, 'Team Member')}
-                              </span>
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-bold text-slate-900">
+                                  {formatUserName(author, 'Team Member')}
+                                </span>
+                                {c.isInternal && (
+                                  <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase bg-amber-100 text-amber-800 border border-amber-300">
+                                    Internal Note
+                                  </span>
+                                )}
+                              </div>
                               <span className="text-[10px] text-slate-400 font-mono">
                                 {formatDateTime(c.createdAt)}
                               </span>
@@ -454,6 +662,21 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
                             <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
                               {c.comment || c.body}
                             </p>
+                            {Array.isArray(c.attachments) && c.attachments.length > 0 && (
+                              <div className="mt-2">
+                                <AttachmentList
+                                  compact
+                                  attachments={c.attachments}
+                                  getDownloadUrl={(att) => `/tasks/${taskId}/attachments/${att.id}`}
+                                  canDelete={(att) =>
+                                    task.canEdit !== false &&
+                                    (!isClientPortal || att.uploadedById === user?.id)
+                                  }
+                                  onDelete={(att) => deleteDocMutation.mutate(att.id)}
+                                  deletingId={deletingAttId}
+                                />
+                              </div>
+                            )}
                           </div>
                         </div>
                       );
@@ -621,6 +844,7 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
         editingTask={task}
         assignableUsers={assignableUsers}
         currentUserId={currentUserId}
+        isClientPortal={isClientPortal}
         onSuccess={() => {
           onNotify?.('Task updated successfully', 'success');
         }}

@@ -1,3 +1,5 @@
+import type { AttachmentMeta, SelectedAttachmentFile } from '../../utils/fileUpload';
+
 export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'ON_HOLD' | 'COMPLETED' | 'CANCELLED';
 export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
 export type TaskScope = 'all' | 'my' | 'team';
@@ -13,9 +15,12 @@ export interface TaskUserRef {
 export interface TaskComment {
   id: string;
   taskId?: string;
+  action?: string;
   comment: string;
   body?: string;
+  isInternal?: boolean;
   createdAt: string;
+  attachments?: AttachmentMeta[];
   user?: TaskUserRef | null;
   author?: TaskUserRef | null;
   createdBy?: TaskUserRef | null;
@@ -50,16 +55,25 @@ export interface TaskItem {
   remarks?: string | null;
   assignedToId?: string | null;
   createdById?: string | null;
+  clientId?: string | null;
+  projectId?: string | null;
+  source?: 'INTERNAL' | 'CLIENT';
+  isClientVisible?: boolean;
   createdAt?: string;
   updatedAt?: string;
   canEdit?: boolean;
   canDelete?: boolean;
   canChangeStatus?: boolean;
+  canCancel?: boolean;
   createdBy?: TaskUserRef | null;
   assignedTo?: TaskUserRef | null;
+  client?: { id: string; companyName: string; contactName?: string | null } | null;
+  project?: { id: string; code: string; name: string; status?: string } | null;
   _count?: {
     comments?: number;
+    attachments?: number;
   };
+  attachments?: AttachmentMeta[];
   comments?: TaskComment[];
   activities?: TaskActivity[];
   timeline?: TaskActivity[];
@@ -97,7 +111,11 @@ export interface TaskFormPayload {
   taskDate?: string | null;
   dueDate?: string | null;
   assignedToId?: string;
+  projectId?: string | null;
+  clientId?: string | null;
+  isClientVisible?: boolean;
   remarks?: string;
+  attachments?: SelectedAttachmentFile[];
 }
 
 export const TASK_STATUSES: TaskStatus[] = [

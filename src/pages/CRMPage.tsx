@@ -1,5 +1,5 @@
   import React, { useState, useEffect } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Users,
@@ -14,7 +14,6 @@ import { Assignee } from '../modules/crm/types';
 export const CRMPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const params = useParams();
 
   // Active view: 'leads' | 'followups'
   const [activeTab, setActiveTab] = useState<'leads' | 'followups'>('leads');

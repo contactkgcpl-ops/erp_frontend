@@ -133,9 +133,7 @@ export interface SalesOrder {
   deliveryContactPerson?: string | null;
   deliveryContactPhone?: string | null;
   priority: 'LOW' | 'MEDIUM' | 'HIGH';
-  remarks?: string | null;
   internalRemarks?: string | null;
-  customerRemarks?: string | null;
 
   assignedToId?: string | null;
   assignedTo?: {
