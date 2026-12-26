@@ -1135,9 +1135,18 @@ export const ClientProjectsPage: React.FC = () => {
           isOpen={taskModalOpen}
           onClose={() => setTaskModalOpen(false)}
           assignableUsers={assigneesQuery.data || []}
+          clients={clients}
           currentUserId={user?.id}
-          clientProjects={[{ id: selectedProject.id, code: selectedProject.code, name: selectedProject.name }]}
+          clientProjects={[
+            {
+              id: selectedProject.id,
+              code: selectedProject.code,
+              name: selectedProject.name,
+              clientId: selectedProject.clientId
+            }
+          ]}
           defaultProjectId={selectedProject.id}
+          defaultClientId={selectedProject.clientId}
           onSuccess={() => {
             invalidateProjectQueries();
           }}

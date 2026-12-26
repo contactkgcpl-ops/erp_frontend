@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { X, Loader2, Save, CheckSquare, AlertCircle, Calendar, UserCheck } from 'lucide-react';
+import { X, Loader2, Save, CheckSquare, AlertCircle, Calendar, UserCheck, Building2 } from 'lucide-react';
 import { api } from '../../services/api';
 import { AttachmentList, AttachmentUploader } from '../../components/common/AttachmentUploader';
 import { SelectedAttachmentFile, buildMultipartFormData } from '../../utils/fileUpload';
@@ -9,6 +9,7 @@ import {
   TASK_PRIORITY_META,
   TASK_STATUSES,
   TASK_STATUS_META,
+  TaskClientRef,
   TaskFormPayload,
   TaskItem,
   TaskPriority,
@@ -26,10 +27,12 @@ interface CreateEditTaskModalProps {
   onClose: () => void;
   editingTask?: TaskItem | null;
   assignableUsers: TaskUserRef[];
+  clients?: TaskClientRef[];
   currentUserId?: string;
   isClientPortal?: boolean;
-  clientProjects?: Array<{ id: string; code: string; name: string }>;
+  clientProjects?: Array<{ id: string; code: string; name: string; clientId?: string }>;
   defaultProjectId?: string;
+  defaultClientId?: string;
   onSuccess?: (task: TaskItem, mode: 'create' | 'edit') => void;
 }
 
@@ -38,10 +41,12 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
   onClose,
   editingTask,
   assignableUsers,
+  clients = [],
   currentUserId,
   isClientPortal = false,
   clientProjects = [],
   defaultProjectId = '',
+  defaultClientId = '',
   onSuccess
 }) => {
   const queryClient = useQueryClient();
@@ -54,6 +59,8 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
   const [taskDate, setTaskDate] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [assignedToId, setAssignedToId] = useState('');
+  const [taskFor, setTaskFor] = useState<'STAFF' | 'CLIENT'>('STAFF');
+  const [clientId, setClientId] = useState('');
   const [projectId, setProjectId] = useState('');
   const [isClientVisible, setIsClientVisible] = useState(false);
   const [remarks, setRemarks] = useState('');
@@ -66,6 +73,13 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
     setErrorMsg(null);
     setAttachments([]);
     if (editingTask) {
+      const hasClientContext = Boolean(
+        editingTask.clientId ||
+          editingTask.client?.id ||
+          editingTask.projectId ||
+          editingTask.project?.id ||
+          editingTask.source === 'CLIENT'
+      );
       setTitle(editingTask.title || '');
       setDescription(editingTask.description || '');
       setPriority(editingTask.priority || 'MEDIUM');
@@ -73,10 +87,18 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
       setTaskDate(toDateInputValue(editingTask.taskDate));
       setDueDate(toDateTimeLocalValue(editingTask.dueDate));
       setAssignedToId(editingTask.assignedToId || editingTask.assignedTo?.id || '');
+      setTaskFor(hasClientContext ? 'CLIENT' : 'STAFF');
+      setClientId(editingTask.clientId || editingTask.client?.id || '');
       setProjectId(editingTask.projectId || editingTask.project?.id || '');
       setIsClientVisible(Boolean(editingTask.isClientVisible));
       setRemarks(editingTask.remarks || '');
     } else {
+      const matchedProject = clientProjects.find((p) => p.id === defaultProjectId);
+      const initialClientId = defaultClientId || matchedProject?.clientId || '';
+      const initialTaskFor: 'STAFF' | 'CLIENT' =
+        !isClientPortal && (Boolean(defaultProjectId) || Boolean(initialClientId))
+          ? 'CLIENT'
+          : 'STAFF';
       setTitle('');
       setDescription('');
       setPriority('MEDIUM');
@@ -84,14 +106,22 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
       setTaskDate(getTodayDateInputValue());
       setDueDate('');
       setAssignedToId(isClientPortal ? (assignableUsers[0]?.id || '') : (currentUserId || ''));
+      setTaskFor(initialTaskFor);
+      setClientId(initialClientId);
       setProjectId(defaultProjectId || '');
-      setIsClientVisible(isClientPortal || Boolean(defaultProjectId));
+      setIsClientVisible(isClientPortal || initialTaskFor === 'CLIENT');
       setRemarks('');
     }
     // Intentionally reset only when modal opens or switches target task,
     // so background query refetches do not wipe unsaved form edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, editingTaskId, currentUserId, isClientPortal, defaultProjectId]);
+  }, [isOpen, editingTaskId, currentUserId, isClientPortal, defaultProjectId, defaultClientId]);
+
+  useEffect(() => {
+    if (isOpen && isClientPortal && !assignedToId && assignableUsers.length > 0) {
+      setAssignedToId(assignableUsers[0].id);
+    }
+  }, [isOpen, isClientPortal, assignedToId, assignableUsers]);
 
   const mutation = useMutation({
     mutationFn: async (payload: TaskFormPayload) => {
@@ -203,13 +233,25 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
     if (assignedToId) {
       payload.assignedToId = assignedToId;
     }
-    if (projectId) {
-      payload.projectId = projectId;
-      if (!isClientPortal) payload.isClientVisible = isClientVisible;
-    } else if (isEdit && !isClientPortal) {
+
+    if (isClientPortal) {
+      if (projectId) {
+        payload.projectId = projectId;
+      }
+    } else if (taskFor === 'CLIENT') {
+      if (!clientId && !projectId) {
+        setErrorMsg('Please select a Client for this task.');
+        return;
+      }
+      payload.clientId = clientId || null;
+      payload.projectId = projectId || null;
+      payload.isClientVisible = isClientVisible;
+    } else {
+      payload.clientId = null;
       payload.projectId = null;
       payload.isClientVisible = false;
     }
+
     if (remarks.trim() || isEdit) payload.remarks = remarks.trim();
     if (attachments.length > 0) payload.attachments = attachments;
 
@@ -349,43 +391,158 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
             )}
           </div>
 
-          {/* Client Project Selector */}
-          {clientProjects.length > 0 && (!isEdit || !isClientPortal) && (
+          {/* Task For Toggle (Staff vs Client) for Internal Staff/Admin */}
+          {!isClientPortal && (
             <div className="space-y-2">
+              <label className="block font-bold text-slate-700 uppercase tracking-wider text-[10px]">
+                Task For
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={editingTask?.source === 'CLIENT'}
+                  onClick={() => {
+                    setTaskFor('STAFF');
+                    setClientId('');
+                    setProjectId('');
+                    setIsClientVisible(false);
+                  }}
+                  className={`flex items-center justify-center gap-2 px-3 py-2 border text-xs font-bold transition-colors ${
+                    taskFor === 'STAFF'
+                      ? 'bg-blue-600 text-white border-blue-700 shadow-2xs'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  } disabled:opacity-50 disabled:cursor-not-allowed`}
+                >
+                  <UserCheck className="w-3.5 h-3.5" />
+                  <span>For Staff (Internal)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTaskFor('CLIENT');
+                    if (!isEdit) setIsClientVisible(true);
+                  }}
+                  className={`flex items-center justify-center gap-2 px-3 py-2 border text-xs font-bold transition-colors ${
+                    taskFor === 'CLIENT'
+                      ? 'bg-teal-600 text-white border-teal-700 shadow-2xs'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  <Building2 className="w-3.5 h-3.5" />
+                  <span>For Client</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Client Selector + Optional Project when Task For = CLIENT (Admin/Staff) */}
+          {!isClientPortal && taskFor === 'CLIENT' && (
+            <div className="p-3.5 bg-teal-50/40 border border-teal-200 space-y-3">
               <div>
                 <label className="block font-bold text-slate-700 uppercase tracking-wider text-[10px] mb-1.5">
-                  Related Project (Optional)
+                  <Building2 className="w-3 h-3 inline mr-1 -mt-0.5 text-teal-600" />
+                  Assign To Client <span className="text-rose-600">*</span>
                 </label>
                 <select
-                  value={projectId}
+                  required
+                  value={clientId}
                   onChange={(e) => {
-                    setProjectId(e.target.value);
-                    if (e.target.value && !isEdit && !isClientPortal) {
-                      setIsClientVisible(true);
+                    const nextClientId = e.target.value;
+                    setClientId(nextClientId);
+                    if (projectId) {
+                      const currentProj = clientProjects.find((p) => p.id === projectId);
+                      if (currentProj?.clientId && currentProj.clientId !== nextClientId) {
+                        setProjectId('');
+                      }
                     }
+                    if (!isEdit) setIsClientVisible(true);
                   }}
-                  className="w-full px-3 py-2 border border-slate-300 bg-white text-slate-900 focus:outline-none focus:border-blue-600"
+                  className="w-full px-3 py-2 border border-slate-300 bg-white text-slate-900 focus:outline-none focus:border-teal-600"
                 >
-                  <option value="">General / No Client Project</option>
-                  {clientProjects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.code} — {p.name}
+                  <option value="">Select a Client...</option>
+                  {editingTask?.client &&
+                    !clients.some((c) => c.id === editingTask.client?.id) && (
+                      <option value={editingTask.client.id}>
+                        {editingTask.client.companyName}
+                        {editingTask.client.contactName ? ` — ${editingTask.client.contactName}` : ''}
+                      </option>
+                    )}
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.companyName}
+                      {c.contactName ? ` — ${c.contactName}` : ''}
+                      {c.email ? ` (${c.email})` : ''}
                     </option>
                   ))}
                 </select>
+                {clients.length === 0 && (
+                  <p className="text-[10px] text-amber-700 mt-1">
+                    No active Client users found. Create a Client user in Users &amp; Roles first.
+                  </p>
+                )}
               </div>
 
-              {!isClientPortal && projectId && editingTask?.source !== 'CLIENT' && (
+              {clientProjects.length > 0 && (
+                <div>
+                  <label className="block font-bold text-slate-700 uppercase tracking-wider text-[10px] mb-1.5">
+                    Related Project (Optional)
+                  </label>
+                  <select
+                    value={projectId}
+                    onChange={(e) => {
+                      const nextProjId = e.target.value;
+                      setProjectId(nextProjId);
+                      const picked = clientProjects.find((p) => p.id === nextProjId);
+                      if (picked?.clientId) {
+                        setClientId(picked.clientId);
+                      }
+                    }}
+                    className="w-full px-3 py-2 border border-slate-300 bg-white text-slate-900 focus:outline-none focus:border-teal-600"
+                  >
+                    <option value="">General Client Task (No specific project)</option>
+                    {clientProjects
+                      .filter((p) => !clientId || !p.clientId || p.clientId === clientId)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.code} — {p.name}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
+
+              {editingTask?.source !== 'CLIENT' && (
                 <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={isClientVisible}
                     onChange={(e) => setIsClientVisible(e.target.checked)}
-                    className="rounded-none border-slate-300 text-blue-600"
+                    className="rounded-none border-slate-300 text-teal-600"
                   />
-                  <span>Show this task in Client Portal</span>
+                  <span>Visible in Client Portal (Client can view, comment &amp; upload docs)</span>
                 </label>
               )}
+            </div>
+          )}
+
+          {/* Client Portal: Project Selector for logged-in Client */}
+          {isClientPortal && clientProjects.length > 0 && !isEdit && (
+            <div>
+              <label className="block font-bold text-slate-700 uppercase tracking-wider text-[10px] mb-1.5">
+                Related Project (Optional)
+              </label>
+              <select
+                value={projectId}
+                onChange={(e) => setProjectId(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 bg-white text-slate-900 focus:outline-none focus:border-blue-600"
+              >
+                <option value="">General Request / No Specific Project</option>
+                {clientProjects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.code} — {p.name}
+                  </option>
+                ))}
+              </select>
             </div>
           )}
 
@@ -418,11 +575,15 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
             </div>
           </div>
 
-          {/* Assignee */}
+          {/* Assignee (Master Admin for Client Portal, Staff/Coordinator for Staff) */}
           <div>
             <label className="block font-bold text-slate-700 uppercase tracking-wider text-[10px] mb-1.5">
               <UserCheck className="w-3 h-3 inline mr-1 -mt-0.5 text-slate-400" />
-              {isClientPortal ? 'Assign To (Super Admin Only)' : 'Assign To'}
+              {isClientPortal
+                ? 'Assign To (Master Admin)'
+                : taskFor === 'CLIENT'
+                  ? 'Internal Coordinator (Staff)'
+                  : 'Assign To (Staff)'}
             </label>
             <select
               required={isClientPortal}
@@ -436,27 +597,30 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
                 </option>
               )}
               {isClientPortal && assignableUsers.length === 0 && (
-                <option value="">No Super Admin available</option>
+                <option value="">No Master Admin available</option>
               )}
               {editingTask?.assignedTo &&
                 !assignableUsers.some((u) => u.id === editingTask.assignedTo?.id) && (
                   <option value={editingTask.assignedTo.id}>
                     {formatUserName(editingTask.assignedTo)}
+                    {isClientPortal ? ' (Master Admin)' : ''}
                     {editingTask.assignedTo.email ? ` — ${editingTask.assignedTo.email}` : ''}
                   </option>
                 )}
               {assignableUsers.map((u) => (
                 <option key={u.id} value={u.id}>
                   {formatUserName(u)}
-                  {u.id === currentUserId ? ' (You)' : ''}
+                  {u.id === currentUserId ? ' (You)' : isClientPortal ? ' (Master Admin)' : ''}
                   {u.email ? ` — ${u.email}` : ''}
                 </option>
               ))}
             </select>
             <p className="text-[10px] text-slate-400 mt-1">
               {isClientPortal
-                ? 'Client task requests can only be assigned directly to Super Admin.'
-                : 'Parent users can assign tasks to sub-users; Super Admins can assign across the company.'}
+                ? 'Client requests are assigned directly to your Master Admin.'
+                : taskFor === 'CLIENT'
+                  ? 'Choose which team member manages follow-up on this Client task.'
+                  : 'Parent users can assign tasks to sub-users; Super Admins can assign across the company.'}
             </p>
           </div>
 

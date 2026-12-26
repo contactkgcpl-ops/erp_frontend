@@ -41,6 +41,7 @@ import {
   TaskScope,
   TaskStatus,
   TaskSummary,
+  TaskClientRef,
   TaskUserRef,
   formatShortDate,
   formatUserName,
@@ -200,13 +201,28 @@ export const TasksPage: React.FC = () => {
     }
   }, [boardResetKey]);
 
-  const { data: clientProjectsList = [] } = useQuery<Array<{ id: string; code: string; name: string }>>({
+  const { data: clientProjectsList = [] } = useQuery<
+    Array<{ id: string; code: string; name: string; clientId?: string }>
+  >({
     queryKey: ['taskClientProjects', isClient],
-    enabled: isClient || isSuperAdmin,
+    enabled: Boolean(user?.id),
     queryFn: async () => {
       try {
         const res = await api.get(isClient ? '/client/projects?limit=100' : '/projects?limit=100');
         return res.data?.data?.items || [];
+      } catch {
+        return [];
+      }
+    }
+  });
+
+  const { data: taskClientsList = [] } = useQuery<TaskClientRef[]>({
+    queryKey: ['taskClients'],
+    enabled: Boolean(user?.id) && !isClient,
+    queryFn: async () => {
+      try {
+        const res = await api.get('/tasks/clients');
+        return Array.isArray(res.data?.data) ? (res.data.data as TaskClientRef[]) : [];
       } catch {
         return [];
       }
@@ -629,6 +645,8 @@ export const TasksPage: React.FC = () => {
           taskId={selectedTaskId}
           onBack={handleBackFromDetail}
           assignableUsers={assignableUsers}
+          clients={taskClientsList}
+          clientProjects={clientProjectsList}
           currentUserId={user?.id}
           isClientPortal={isClient}
           onNotify={notify}
@@ -1531,6 +1549,7 @@ export const TasksPage: React.FC = () => {
         }}
         editingTask={editingTask}
         assignableUsers={assignableUsers}
+        clients={taskClientsList}
         currentUserId={user?.id}
         isClientPortal={isClient}
         clientProjects={clientProjectsList}

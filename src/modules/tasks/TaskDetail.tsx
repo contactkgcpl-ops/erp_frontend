@@ -32,6 +32,7 @@ import {
   TASK_STATUSES,
   TASK_STATUS_META,
   TaskActivity,
+  TaskClientRef,
   TaskComment,
   TaskItem,
   TaskStatus,
@@ -53,6 +54,8 @@ interface TaskDetailProps {
   taskId: string;
   onBack: () => void;
   assignableUsers: TaskUserRef[];
+  clients?: TaskClientRef[];
+  clientProjects?: Array<{ id: string; code: string; name: string; clientId?: string }>;
   currentUserId?: string;
   isClientPortal?: boolean;
   onNotify?: (message: string, tone?: 'success' | 'error') => void;
@@ -62,6 +65,8 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
   taskId,
   onBack,
   assignableUsers,
+  clients = [],
+  clientProjects = [],
   currentUserId,
   isClientPortal = false,
   onNotify
@@ -843,6 +848,8 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
         onClose={() => setEditModalOpen(false)}
         editingTask={task}
         assignableUsers={assignableUsers}
+        clients={clients}
+        clientProjects={clientProjects}
         currentUserId={currentUserId}
         isClientPortal={isClientPortal}
         onSuccess={() => {

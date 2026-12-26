@@ -10,6 +10,15 @@ export interface TaskUserRef {
   lastName?: string | null;
   email: string;
   isActive?: boolean;
+  roles?: string[];
+}
+
+export interface TaskClientRef {
+  id: string;
+  companyName: string;
+  contactName?: string | null;
+  email?: string;
+  userId?: string;
 }
 
 export interface TaskComment {
