@@ -330,6 +330,11 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
                   {task.project.code}: {task.project.name}
                 </span>
               )}
+              {task.milestone && (
+                <span className="inline-flex items-center px-2 py-0.5 bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-semibold">
+                  Milestone: {task.milestone.title}
+                </span>
+              )}
               {overdue && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-rose-600 text-white text-[10px] font-bold uppercase tracking-wide">
                   <AlertTriangle className="w-3 h-3" />

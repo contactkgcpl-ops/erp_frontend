@@ -37,6 +37,7 @@ export const ClientProjectDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [taskModalOpen, setTaskModalOpen] = useState(false);
+  const [defaultMilestoneId, setDefaultMilestoneId] = useState('');
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
 
   const projectQuery = useQuery({
@@ -103,7 +104,10 @@ export const ClientProjectDetailPage: React.FC = () => {
           </div>
 
           <button
-            onClick={() => setTaskModalOpen(true)}
+            onClick={() => {
+              setDefaultMilestoneId('');
+              setTaskModalOpen(true);
+            }}
             className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" />
@@ -179,9 +183,22 @@ export const ClientProjectDetailPage: React.FC = () => {
                       </div>
                     )}
                   </div>
-                  <span className={`px-2 py-0.5 text-[10px] font-bold border ${badgeClass(m.status)}`}>
-                    {m.status}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className={`px-2 py-0.5 text-[10px] font-bold border ${badgeClass(m.status)}`}>
+                      {m.status}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDefaultMilestoneId(m.id);
+                        setTaskModalOpen(true);
+                      }}
+                      className="px-2 py-0.5 border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-[10px] font-semibold"
+                      title="Assign a task for this milestone"
+                    >
+                      + Task
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -259,6 +276,11 @@ export const ClientProjectDetailPage: React.FC = () => {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-[10px] text-slate-500">{t.taskNumber}</span>
+                        {t.milestone && (
+                          <span className="px-1.5 py-0.5 text-[9px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                            {t.milestone.title}
+                          </span>
+                        )}
                         {commentCount > 0 && (
                           <span className="inline-flex items-center gap-0.5 text-[10px] text-slate-500">
                             <MessageSquare className="w-3 h-3" /> {commentCount}
@@ -305,10 +327,14 @@ export const ClientProjectDetailPage: React.FC = () => {
 
       <CreateEditTaskModal
         isOpen={taskModalOpen}
-        onClose={() => setTaskModalOpen(false)}
+        onClose={() => {
+          setTaskModalOpen(false);
+          setDefaultMilestoneId('');
+        }}
         assignableUsers={assigneesQuery.data || []}
         clientProjects={[{ id: project.id, code: project.code, name: project.name }]}
         defaultProjectId={project.id}
+        defaultMilestoneId={defaultMilestoneId}
         isClientPortal={true}
         onSuccess={() => {
           queryClient.invalidateQueries({ queryKey: ['clientProjectDetail', id] });

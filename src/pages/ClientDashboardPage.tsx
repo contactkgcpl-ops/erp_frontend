@@ -168,6 +168,43 @@ export const ClientDashboardPage: React.FC = () => {
                   </div>
                 </div>
 
+                <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    Milestones ({(p.milestones || []).length})
+                  </p>
+                  {!p.milestones || p.milestones.length === 0 ? (
+                    <p className="text-[11px] text-slate-400 italic">No milestones added yet.</p>
+                  ) : (
+                    <div className="space-y-1 max-h-40 overflow-y-auto">
+                      {p.milestones.map((m: any) => (
+                        <div
+                          key={m.id}
+                          className="flex items-center justify-between gap-2 px-2 py-1 bg-slate-50 border border-slate-200 text-[11px]"
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {m.status === 'COMPLETED' ? (
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            ) : (
+                              <Clock className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                            )}
+                            <span className="font-medium text-slate-800 truncate">{m.title}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {m.dueDate && (
+                              <span className="text-[10px] text-slate-400">
+                                {formatShortDate(m.dueDate)}
+                              </span>
+                            )}
+                            <span className={`px-1.5 py-0.5 text-[9px] font-bold border ${projectStatusClass(m.status)}`}>
+                              {m.status}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                   {p.nextMilestone ? (
                     <span className="flex items-center gap-1">
@@ -178,7 +215,7 @@ export const ClientDashboardPage: React.FC = () => {
                   ) : (
                     <span className="flex items-center gap-1 text-emerald-700">
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      All milestones completed
+                      {(p.milestones || []).length > 0 ? 'All milestones completed' : 'Open project timeline'}
                     </span>
                   )}
 
@@ -257,11 +294,16 @@ export const ClientDashboardPage: React.FC = () => {
                   className="p-2.5 border border-slate-200 hover:bg-slate-50 cursor-pointer flex items-center justify-between gap-2 text-xs"
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono text-[10px] text-slate-500">{t.taskNumber}</span>
                       {t.project && (
                         <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-600 border border-slate-200">
                           {t.project.code}
+                        </span>
+                      )}
+                      {t.milestone && (
+                        <span className="text-[10px] px-1.5 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 font-medium">
+                          {t.milestone.title}
                         </span>
                       )}
                     </div>

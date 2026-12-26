@@ -216,6 +216,11 @@ export const InlineProjectTaskPanel: React.FC<InlineProjectTaskPanelProps> = ({
                 Client Request
               </span>
             )}
+            {task.milestone && (
+              <span className="px-1.5 py-0.5 text-[9px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                Milestone: {task.milestone.title}
+              </span>
+            )}
           </div>
           <h4 className="text-sm font-bold text-slate-900">{task.title}</h4>
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 mt-1">

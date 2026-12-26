@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { X, Loader2, Save, CheckSquare, AlertCircle, Calendar, UserCheck, Building2 } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { X, Loader2, Save, CheckSquare, AlertCircle, Calendar, UserCheck, Building2, Flag } from 'lucide-react';
 import { api } from '../../services/api';
 import { AttachmentList, AttachmentUploader } from '../../components/common/AttachmentUploader';
 import { SelectedAttachmentFile, buildMultipartFormData } from '../../utils/fileUpload';
@@ -12,9 +12,11 @@ import {
   TaskClientRef,
   TaskFormPayload,
   TaskItem,
+  TaskMilestoneRef,
   TaskPriority,
   TaskStatus,
   TaskUserRef,
+  formatShortDate,
   formatUserName,
   getApiErrorMessage,
   getTodayDateInputValue,
@@ -33,6 +35,7 @@ interface CreateEditTaskModalProps {
   clientProjects?: Array<{ id: string; code: string; name: string; clientId?: string }>;
   defaultProjectId?: string;
   defaultClientId?: string;
+  defaultMilestoneId?: string;
   onSuccess?: (task: TaskItem, mode: 'create' | 'edit') => void;
 }
 
@@ -47,6 +50,7 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
   clientProjects = [],
   defaultProjectId = '',
   defaultClientId = '',
+  defaultMilestoneId = '',
   onSuccess
 }) => {
   const queryClient = useQueryClient();
@@ -62,6 +66,7 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
   const [taskFor, setTaskFor] = useState<'STAFF' | 'CLIENT'>('STAFF');
   const [clientId, setClientId] = useState('');
   const [projectId, setProjectId] = useState('');
+  const [milestoneId, setMilestoneId] = useState('');
   const [isClientVisible, setIsClientVisible] = useState(false);
   const [remarks, setRemarks] = useState('');
   const [attachments, setAttachments] = useState<SelectedAttachmentFile[]>([]);
@@ -90,6 +95,7 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
       setTaskFor(hasClientContext ? 'CLIENT' : 'STAFF');
       setClientId(editingTask.clientId || editingTask.client?.id || '');
       setProjectId(editingTask.projectId || editingTask.project?.id || '');
+      setMilestoneId(editingTask.milestoneId || editingTask.milestone?.id || '');
       setIsClientVisible(Boolean(editingTask.isClientVisible));
       setRemarks(editingTask.remarks || '');
     } else {
@@ -109,13 +115,27 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
       setTaskFor(initialTaskFor);
       setClientId(initialClientId);
       setProjectId(defaultProjectId || '');
+      setMilestoneId(defaultMilestoneId || '');
       setIsClientVisible(isClientPortal || initialTaskFor === 'CLIENT');
       setRemarks('');
     }
     // Intentionally reset only when modal opens or switches target task,
     // so background query refetches do not wipe unsaved form edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, editingTaskId, currentUserId, isClientPortal, defaultProjectId, defaultClientId]);
+  }, [isOpen, editingTaskId, currentUserId, isClientPortal, defaultProjectId, defaultClientId, defaultMilestoneId]);
+
+  const { data: projectMilestones = [], isFetching: milestonesFetching } = useQuery<TaskMilestoneRef[]>({
+    queryKey: ['taskProjectMilestones', projectId],
+    enabled: Boolean(isOpen && projectId && (isClientPortal || taskFor === 'CLIENT')),
+    queryFn: async () => {
+      try {
+        const res = await api.get(`/projects/${projectId}/milestones`);
+        return Array.isArray(res.data?.data) ? (res.data.data as TaskMilestoneRef[]) : [];
+      } catch {
+        return [];
+      }
+    }
+  });
 
   useEffect(() => {
     if (isOpen && isClientPortal && !assignedToId && assignableUsers.length > 0) {
@@ -237,6 +257,10 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
     if (isClientPortal) {
       if (projectId) {
         payload.projectId = projectId;
+        if (milestoneId) payload.milestoneId = milestoneId;
+        else if (isEdit) payload.milestoneId = null;
+      } else if (isEdit) {
+        payload.milestoneId = null;
       }
     } else if (taskFor === 'CLIENT') {
       if (!clientId && !projectId) {
@@ -245,10 +269,12 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
       }
       payload.clientId = clientId || null;
       payload.projectId = projectId || null;
+      payload.milestoneId = projectId && milestoneId ? milestoneId : null;
       payload.isClientVisible = isClientVisible;
     } else {
       payload.clientId = null;
       payload.projectId = null;
+      payload.milestoneId = null;
       payload.isClientVisible = false;
     }
 
@@ -405,6 +431,7 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
                     setTaskFor('STAFF');
                     setClientId('');
                     setProjectId('');
+                    setMilestoneId('');
                     setIsClientVisible(false);
                   }}
                   className={`flex items-center justify-center gap-2 px-3 py-2 border text-xs font-bold transition-colors ${
@@ -453,6 +480,7 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
                       const currentProj = clientProjects.find((p) => p.id === projectId);
                       if (currentProj?.clientId && currentProj.clientId !== nextClientId) {
                         setProjectId('');
+                        setMilestoneId('');
                       }
                     }
                     if (!isEdit) setIsClientVisible(true);
@@ -492,6 +520,7 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
                     onChange={(e) => {
                       const nextProjId = e.target.value;
                       setProjectId(nextProjId);
+                      setMilestoneId('');
                       const picked = clientProjects.find((p) => p.id === nextProjId);
                       if (picked?.clientId) {
                         setClientId(picked.clientId);
@@ -511,6 +540,38 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
                 </div>
               )}
 
+              {projectId && (
+                <div>
+                  <label className="block font-bold text-slate-700 uppercase tracking-wider text-[10px] mb-1.5">
+                    <Flag className="w-3 h-3 inline mr-1 -mt-0.5 text-teal-600" />
+                    Milestone (Optional)
+                  </label>
+                  <select
+                    value={milestoneId}
+                    onChange={(e) => setMilestoneId(e.target.value)}
+                    disabled={milestonesFetching}
+                    className="w-full px-3 py-2 border border-slate-300 bg-white text-slate-900 focus:outline-none focus:border-teal-600 disabled:bg-slate-100"
+                  >
+                    <option value="">
+                      {milestonesFetching ? 'Loading milestones...' : 'No Specific Milestone'}
+                    </option>
+                    {editingTask?.milestone &&
+                      !projectMilestones.some((m) => m.id === editingTask.milestone?.id) && (
+                        <option value={editingTask.milestone.id}>
+                          {editingTask.milestone.title}
+                        </option>
+                      )}
+                    {projectMilestones.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.title}
+                        {m.status ? ` (${m.status})` : ''}
+                        {m.dueDate ? ` — Due ${formatShortDate(m.dueDate)}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               {editingTask?.source !== 'CLIENT' && (
                 <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                   <input
@@ -525,24 +586,63 @@ export const CreateEditTaskModal: React.FC<CreateEditTaskModalProps> = ({
             </div>
           )}
 
-          {/* Client Portal: Project Selector for logged-in Client */}
-          {isClientPortal && clientProjects.length > 0 && !isEdit && (
-            <div>
-              <label className="block font-bold text-slate-700 uppercase tracking-wider text-[10px] mb-1.5">
-                Related Project (Optional)
-              </label>
-              <select
-                value={projectId}
-                onChange={(e) => setProjectId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 bg-white text-slate-900 focus:outline-none focus:border-blue-600"
-              >
-                <option value="">General Request / No Specific Project</option>
-                {clientProjects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.code} — {p.name}
-                  </option>
-                ))}
-              </select>
+          {/* Client Portal: Project & Milestone Selectors for logged-in Client */}
+          {isClientPortal && (clientProjects.length > 0 || projectId) && (
+            <div className="p-3.5 bg-blue-50/40 border border-blue-200 space-y-3">
+              {clientProjects.length > 0 && !isEdit && (
+                <div>
+                  <label className="block font-bold text-slate-700 uppercase tracking-wider text-[10px] mb-1.5">
+                    Related Project (Optional)
+                  </label>
+                  <select
+                    value={projectId}
+                    onChange={(e) => {
+                      setProjectId(e.target.value);
+                      setMilestoneId('');
+                    }}
+                    className="w-full px-3 py-2 border border-slate-300 bg-white text-slate-900 focus:outline-none focus:border-blue-600"
+                  >
+                    <option value="">General Request / No Specific Project</option>
+                    {clientProjects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.code} — {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {projectId && (
+                <div>
+                  <label className="block font-bold text-slate-700 uppercase tracking-wider text-[10px] mb-1.5">
+                    <Flag className="w-3 h-3 inline mr-1 -mt-0.5 text-blue-600" />
+                    Milestone (Optional)
+                  </label>
+                  <select
+                    value={milestoneId}
+                    onChange={(e) => setMilestoneId(e.target.value)}
+                    disabled={milestonesFetching}
+                    className="w-full px-3 py-2 border border-slate-300 bg-white text-slate-900 focus:outline-none focus:border-blue-600 disabled:bg-slate-100"
+                  >
+                    <option value="">
+                      {milestonesFetching ? 'Loading milestones...' : 'No Specific Milestone'}
+                    </option>
+                    {editingTask?.milestone &&
+                      !projectMilestones.some((m) => m.id === editingTask.milestone?.id) && (
+                        <option value={editingTask.milestone.id}>
+                          {editingTask.milestone.title}
+                        </option>
+                      )}
+                    {projectMilestones.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.title}
+                        {m.status ? ` (${m.status})` : ''}
+                        {m.dueDate ? ` — Due ${formatShortDate(m.dueDate)}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
           )}
 

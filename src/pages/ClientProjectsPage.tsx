@@ -87,6 +87,7 @@ export const ClientProjectsPage: React.FC = () => {
 
   // Inline Task Modal & Expanded Inline Task Panel
   const [taskModalOpen, setTaskModalOpen] = useState(false);
+  const [defaultMilestoneId, setDefaultMilestoneId] = useState('');
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
 
   // Add Update Form
@@ -628,6 +629,17 @@ export const ClientProjectsPage: React.FC = () => {
                           </div>
 
                           <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDefaultMilestoneId(m.id);
+                                setTaskModalOpen(true);
+                              }}
+                              className="px-2 py-0.5 border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-[10px] font-semibold"
+                              title="Add task for this milestone"
+                            >
+                              + Task
+                            </button>
                             <select
                               value={m.status}
                               onChange={(e) =>
@@ -835,6 +847,11 @@ export const ClientProjectsPage: React.FC = () => {
                                   {t.isClientVisible && (
                                     <span className="px-1.5 py-0.5 text-[9px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                       Visible to Client
+                                    </span>
+                                  )}
+                                  {t.milestone && (
+                                    <span className="px-1.5 py-0.5 text-[9px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                                      {t.milestone.title}
                                     </span>
                                   )}
                                   {commentCount > 0 && (
@@ -1133,7 +1150,10 @@ export const ClientProjectsPage: React.FC = () => {
       {selectedProject && (
         <CreateEditTaskModal
           isOpen={taskModalOpen}
-          onClose={() => setTaskModalOpen(false)}
+          onClose={() => {
+            setTaskModalOpen(false);
+            setDefaultMilestoneId('');
+          }}
           assignableUsers={assigneesQuery.data || []}
           clients={clients}
           currentUserId={user?.id}
@@ -1147,6 +1167,7 @@ export const ClientProjectsPage: React.FC = () => {
           ]}
           defaultProjectId={selectedProject.id}
           defaultClientId={selectedProject.clientId}
+          defaultMilestoneId={defaultMilestoneId}
           onSuccess={() => {
             invalidateProjectQueries();
           }}

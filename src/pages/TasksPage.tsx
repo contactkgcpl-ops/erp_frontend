@@ -1335,6 +1335,11 @@ export const TasksPage: React.FC = () => {
                                       {task.project.code}: {task.project.name}
                                     </span>
                                   )}
+                                  {task.milestone && (
+                                    <span className="px-1.5 py-0.5 text-[9px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                                      {task.milestone.title}
+                                    </span>
+                                  )}
                                   {!isClient && task.isClientVisible && task.source !== 'CLIENT' && (
                                     <span className="px-1.5 py-0.5 text-[9px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                       Client Visible

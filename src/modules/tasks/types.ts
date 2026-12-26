@@ -13,6 +13,13 @@ export interface TaskUserRef {
   roles?: string[];
 }
 
+export interface TaskMilestoneRef {
+  id: string;
+  title: string;
+  status?: string;
+  dueDate?: string | null;
+}
+
 export interface TaskClientRef {
   id: string;
   companyName: string;
@@ -66,6 +73,7 @@ export interface TaskItem {
   createdById?: string | null;
   clientId?: string | null;
   projectId?: string | null;
+  milestoneId?: string | null;
   source?: 'INTERNAL' | 'CLIENT';
   isClientVisible?: boolean;
   createdAt?: string;
@@ -78,6 +86,7 @@ export interface TaskItem {
   assignedTo?: TaskUserRef | null;
   client?: { id: string; companyName: string; contactName?: string | null } | null;
   project?: { id: string; code: string; name: string; status?: string } | null;
+  milestone?: TaskMilestoneRef | null;
   _count?: {
     comments?: number;
     attachments?: number;
@@ -121,6 +130,7 @@ export interface TaskFormPayload {
   dueDate?: string | null;
   assignedToId?: string;
   projectId?: string | null;
+  milestoneId?: string | null;
   clientId?: string | null;
   isClientVisible?: boolean;
   remarks?: string;

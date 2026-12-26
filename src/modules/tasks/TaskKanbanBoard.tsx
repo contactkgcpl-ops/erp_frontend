@@ -206,7 +206,7 @@ export const TaskKanbanBoard: React.FC<TaskKanbanBoardProps> = ({
                         </button>
 
                         {/* Client / Project Context Badges */}
-                        {(task.source === 'CLIENT' || task.project) && (
+                        {(task.source === 'CLIENT' || task.project || task.milestone) && (
                           <div className="flex flex-wrap items-center gap-1 mb-1.5">
                             {task.source === 'CLIENT' && (
                               <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase bg-teal-50 text-teal-800 border border-teal-200 truncate max-w-full">
@@ -216,6 +216,11 @@ export const TaskKanbanBoard: React.FC<TaskKanbanBoardProps> = ({
                             {task.project && (
                               <span className="px-1.5 py-0.5 text-[9px] font-mono font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 truncate max-w-full">
                                 {task.project.code}
+                              </span>
+                            )}
+                            {task.milestone && (
+                              <span className="px-1.5 py-0.5 text-[9px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 truncate max-w-full">
+                                {task.milestone.title}
                               </span>
                             )}
                           </div>
