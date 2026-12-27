@@ -20,7 +20,8 @@ import {
   formatUserName,
   getRelativeDueLabel,
   getUserInitials,
-  isTaskOverdue
+  isTaskOverdue,
+  resolveTaskDisplayAssignee
 } from './types';
 import { TaskPriorityBadge } from './TaskBadges';
 
@@ -257,17 +258,22 @@ export const TaskKanbanBoard: React.FC<TaskKanbanBoardProps> = ({
                         {/* Footer: Assignee & comments row + dedicated action bar */}
                         <div className="pt-2 border-t border-slate-100 space-y-2">
                           <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <div
-                                className="w-5 h-5 bg-blue-600 text-white text-[9px] font-bold flex items-center justify-center shrink-0"
-                                title={formatUserName(task.assignedTo)}
-                              >
-                                {getUserInitials(task.assignedTo)}
-                              </div>
-                              <span className="text-[11px] font-medium text-slate-700 truncate">
-                                {formatUserName(task.assignedTo)}
-                              </span>
-                            </div>
+                            {(() => {
+                              const displayAssignee = resolveTaskDisplayAssignee(task);
+                              return (
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <div
+                                    className="w-5 h-5 bg-blue-600 text-white text-[9px] font-bold flex items-center justify-center shrink-0"
+                                    title={formatUserName(displayAssignee)}
+                                  >
+                                    {getUserInitials(displayAssignee)}
+                                  </div>
+                                  <span className="text-[11px] font-medium text-slate-700 truncate">
+                                    {formatUserName(displayAssignee)}
+                                  </span>
+                                </div>
+                              );
+                            })()}
 
                             <div className="flex items-center gap-2 shrink-0">
                               {attachmentCount > 0 && (

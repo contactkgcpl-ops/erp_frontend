@@ -28,6 +28,38 @@ export interface TaskClientRef {
   userId?: string;
 }
 
+/**
+ * Resolves the effective Assignee shown in UI:
+ * - Admin/Staff task created for a Client (source === 'INTERNAL' && client) -> displays the Client.
+ * - Client-created request (source === 'CLIENT') -> displays the assigned Master Admin.
+ * - Internal Staff task -> displays the assigned Staff member.
+ */
+export function resolveTaskDisplayAssignee(task?: {
+  source?: 'INTERNAL' | 'CLIENT' | string;
+  assignedTo?: TaskUserRef | null;
+  client?: { id: string; companyName: string; contactName?: string | null; email?: string } | null;
+} | null): TaskUserRef | null {
+  if (!task) return null;
+  if (task.source === 'INTERNAL' && task.client) {
+    const label = task.client.companyName || task.client.contactName || 'Client';
+    return {
+      id: task.client.id,
+      firstName: label,
+      lastName: task.client.contactName && task.client.contactName !== label ? `(${task.client.contactName})` : '',
+      email: task.client.email || '',
+      roles: ['CLIENT']
+    };
+  }
+  return task.assignedTo || null;
+}
+
+export function isTaskAssignedToClient(task?: {
+  source?: 'INTERNAL' | 'CLIENT' | string;
+  client?: { id: string } | null;
+} | null): boolean {
+  return Boolean(task && task.source === 'INTERNAL' && task.client);
+}
+
 export interface TaskComment {
   id: string;
   taskId?: string;

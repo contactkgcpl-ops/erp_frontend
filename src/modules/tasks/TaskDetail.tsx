@@ -43,7 +43,9 @@ import {
   getApiErrorMessage,
   getRelativeDueLabel,
   getUserInitials,
-  isTaskOverdue
+  isTaskAssignedToClient,
+  isTaskOverdue,
+  resolveTaskDisplayAssignee
 } from './types';
 import { TaskPriorityBadge, TaskStatusBadge, TaskUserChip } from './TaskBadges';
 import { CreateEditTaskModal } from './CreateEditTaskModal';
@@ -769,13 +771,26 @@ export const TaskDetail: React.FC<TaskDetailProps> = ({
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 flex items-center gap-1">
                   <UserCheck className="w-3 h-3" /> Assigned To
+                  {isTaskAssignedToClient(task) ? ' (Client)' : ''}
                 </p>
-                <TaskUserChip user={task.assignedTo} size="md" tone="blue" />
-                {task.assignedTo?.email && (
-                  <p className="text-[11px] text-slate-400 mt-1 pl-9 truncate">
-                    {task.assignedTo.email}
-                  </p>
-                )}
+                {(() => {
+                  const displayAssignee = resolveTaskDisplayAssignee(task);
+                  return (
+                    <>
+                      <TaskUserChip user={displayAssignee} size="md" tone="blue" />
+                      {displayAssignee?.email && (
+                        <p className="text-[11px] text-slate-400 mt-1 pl-9 truncate">
+                          {displayAssignee.email}
+                        </p>
+                      )}
+                      {!isClientPortal && isTaskAssignedToClient(task) && task.assignedTo && (
+                        <p className="text-[11px] text-slate-500 mt-1.5 pl-9">
+                          Coordinator: <strong className="text-slate-700">{formatUserName(task.assignedTo)}</strong>
+                        </p>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
 
               <div className="pt-3 border-t border-slate-100">

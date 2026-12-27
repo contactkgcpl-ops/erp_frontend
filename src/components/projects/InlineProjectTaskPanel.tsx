@@ -30,7 +30,8 @@ import {
   formatDateTime,
   formatShortDate,
   formatUserName,
-  getApiErrorMessage
+  getApiErrorMessage,
+  resolveTaskDisplayAssignee
 } from '../../modules/tasks/types';
 import { TaskPriorityBadge, TaskStatusBadge } from '../../modules/tasks/TaskBadges';
 
@@ -226,7 +227,7 @@ export const InlineProjectTaskPanel: React.FC<InlineProjectTaskPanelProps> = ({
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 mt-1">
             <span className="inline-flex items-center gap-1">
               <UserCheck className="w-3 h-3 text-slate-400" />
-              Assigned: <strong className="text-slate-700">{formatUserName(task.assignedTo)}</strong>
+              Assigned: <strong className="text-slate-700">{formatUserName(resolveTaskDisplayAssignee(task))}</strong>
             </span>
             {task.dueDate && (
               <span className="inline-flex items-center gap-1">

@@ -47,7 +47,9 @@ import {
   formatUserName,
   getApiErrorMessage,
   getRelativeDueLabel,
-  isTaskOverdue
+  isTaskAssignedToClient,
+  isTaskOverdue,
+  resolveTaskDisplayAssignee
 } from '../modules/tasks/types';
 import { TaskPriorityBadge, TaskStatusBadge, TaskUserChip } from '../modules/tasks/TaskBadges';
 import { CreateEditTaskModal } from '../modules/tasks/CreateEditTaskModal';
@@ -1393,7 +1395,10 @@ export const TasksPage: React.FC = () => {
 
                             {/* Assigned To */}
                             <td className="py-2.5 px-2.5 align-top">
-                              <TaskUserChip user={task.assignedTo} tone="blue" />
+                              <TaskUserChip
+                                user={resolveTaskDisplayAssignee(task)}
+                                tone={isTaskAssignedToClient(task) ? 'slate' : 'blue'}
+                              />
                             </td>
 
                             {/* Created By */}
