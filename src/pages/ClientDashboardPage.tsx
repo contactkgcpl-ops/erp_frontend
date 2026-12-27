@@ -812,7 +812,11 @@ export const ClientDashboardPage: React.FC = () => {
 
                   {/* Card Footer */}
                   <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                    <div className="flex items-center gap-1.5 font-semibold">
+                    <div className="flex flex-wrap items-center gap-1.5 font-semibold">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1 mr-0.5">
+                        <CheckSquare className="w-3 h-3 text-slate-400" />
+                        Tasks:
+                      </span>
                       <span className="px-1.5 py-0.5 bg-slate-100 text-slate-700 border border-slate-200">
                         Total: {p.tasksCount ?? 0}
                       </span>

@@ -65,7 +65,7 @@ export const ClientProjectDetailPage: React.FC = () => {
       <div className="bg-white border border-slate-200 p-10 text-center space-y-3 text-xs">
         <p className="font-bold text-rose-700">Project unavailable or access restricted.</p>
         <button
-          onClick={() => navigate('/client/dashboard')}
+          onClick={() => navigate('/client/projects')}
           className="px-3 py-1.5 border border-slate-300 bg-white text-slate-700 font-semibold"
         >
           Back to My Projects
@@ -85,7 +85,7 @@ export const ClientProjectDetailPage: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => navigate('/client/dashboard')}
+              onClick={() => navigate('/client/projects')}
               className="p-1.5 border border-slate-200 hover:bg-slate-50 text-slate-600"
             >
               <ArrowLeft className="w-4 h-4" />

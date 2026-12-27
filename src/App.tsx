@@ -15,6 +15,7 @@ import { TasksPage } from './pages/TasksPage';
 import { SessionsPage } from './pages/SessionsPage';
 import { ClientProjectsPage } from './pages/ClientProjectsPage';
 import { ClientDashboardPage } from './pages/ClientDashboardPage';
+import { ClientMyProjectsPage } from './pages/ClientMyProjectsPage';
 import { ClientProjectDetailPage } from './pages/ClientProjectDetailPage';
 import { OrdersPage } from './modules/orders/OrdersPage';
 import { OrderDetailPage } from './modules/orders/OrderDetailPage';
@@ -111,6 +112,7 @@ export const App: React.FC = () => {
             >
               <Route index element={<HomeRedirectRoute />} />
               <Route path="client/dashboard" element={<ClientOnlyRoute><ClientDashboardPage /></ClientOnlyRoute>} />
+              <Route path="client/projects" element={<ClientOnlyRoute><ClientMyProjectsPage /></ClientOnlyRoute>} />
               <Route path="client/projects/:id" element={<ClientOnlyRoute><ClientProjectDetailPage /></ClientOnlyRoute>} />
               <Route path="projects" element={<StaffOnlyRoute><PermissionRoute module="PROJECTS"><ClientProjectsPage /></PermissionRoute></StaffOnlyRoute>} />
               <Route path="crm" element={<StaffOnlyRoute><Navigate to="/leads" replace /></StaffOnlyRoute>} />

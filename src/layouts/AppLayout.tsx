@@ -148,7 +148,8 @@ export const AppLayout: React.FC = () => {
 
   // Main navigation items filtered strictly by userType (CLIENT vs STAFF) & RBAC permissions
   const clientNavItems: NavItem[] = [
-    { name: 'My Projects', path: '/client/dashboard', icon: FolderKanban },
+    { name: 'Dashboard', path: '/client/dashboard', icon: LayoutDashboard },
+    { name: 'My Projects', path: '/client/projects', icon: FolderKanban },
     { name: 'My Tasks', path: '/tasks', icon: CheckSquare }
   ];
 
@@ -207,7 +208,8 @@ export const AppLayout: React.FC = () => {
   // Derive current active menu name from location.pathname
   const getCurrentMenuName = () => {
     const path = location.pathname;
-    if (path.startsWith('/client')) return 'Client Portal';
+    if (path.startsWith('/client/projects')) return 'My Projects';
+    if (path.startsWith('/client')) return 'Dashboard';
     if (path.startsWith('/projects')) return 'Client Projects';
     if (path.startsWith('/inventory')) return 'Inventory';
     if (path.startsWith('/expenses')) return 'Other Expenses';
