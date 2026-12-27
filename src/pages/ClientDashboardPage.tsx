@@ -95,6 +95,108 @@ function formatDeliveryPill(
   };
 }
 
+function toUtcDayMs(value?: string | Date | null): number | null {
+  if (!value) return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+}
+
+function computeTimelineFallback(p: any): {
+  totalDays: number | null;
+  elapsedDays: number | null;
+  remainingDays: number | null;
+  timeElapsedPercent: number;
+  deliveryState: string;
+} {
+  if (
+    p.remainingDays !== null &&
+    p.remainingDays !== undefined &&
+    p.deliveryState &&
+    p.deliveryState !== 'NO_TARGET_DATE'
+  ) {
+    return {
+      totalDays: p.totalDays ?? null,
+      elapsedDays: p.elapsedDays ?? null,
+      remainingDays: Number(p.remainingDays),
+      timeElapsedPercent: Number(p.timeElapsedPercent ?? 0),
+      deliveryState: p.deliveryState
+    };
+  }
+
+  const dayMs = 86400000;
+  const now = new Date();
+  const todayMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const endMs = toUtcDayMs(p.expectedEndDate);
+  const startMs = toUtcDayMs(p.startDate) ?? todayMs;
+
+  if (endMs === null) {
+    return {
+      totalDays: null,
+      elapsedDays: null,
+      remainingDays: null,
+      timeElapsedPercent: p.status === 'COMPLETED' ? 100 : 0,
+      deliveryState: p.status === 'COMPLETED' ? 'COMPLETED' : 'NO_TARGET_DATE'
+    };
+  }
+
+  const totalDays = Math.max(1, Math.round((endMs - startMs) / dayMs));
+  const rawElapsed = Math.round((todayMs - startMs) / dayMs);
+  const elapsedDays = Math.max(0, Math.min(totalDays, rawElapsed));
+  const remainingDays = Math.round((endMs - todayMs) / dayMs);
+  const timeElapsedPercent = Math.round((elapsedDays / totalDays) * 1000) / 10;
+
+  let deliveryState = 'ON_TRACK';
+  if (p.status === 'COMPLETED') {
+    deliveryState = 'COMPLETED';
+  } else if (remainingDays < 0) {
+    deliveryState = 'OVERDUE';
+  } else if (remainingDays <= 7) {
+    deliveryState = 'DUE_SOON';
+  }
+
+  return {
+    totalDays,
+    elapsedDays,
+    remainingDays,
+    timeElapsedPercent,
+    deliveryState
+  };
+}
+
+function computeMilestoneBreakdown(p: any) {
+  const list = Array.isArray(p.milestones) ? p.milestones : null;
+  const total = list ? list.length : Number(p.milestonesCount || 0);
+  const completed = list
+    ? list.filter((m: any) => m.status === 'COMPLETED').length
+    : Number(p.completedMilestonesCount || 0);
+  const inProgress = list
+    ? list.filter((m: any) => m.status === 'IN_PROGRESS').length
+    : Number(p.inProgressMilestonesCount || 0);
+  const todo = list
+    ? list.filter((m: any) => m.status !== 'COMPLETED' && m.status !== 'IN_PROGRESS').length
+    : p.todoMilestonesCount !== undefined
+      ? Number(p.todoMilestonesCount)
+      : Math.max(0, total - completed - inProgress);
+
+  const donePct = total > 0 ? Math.round((completed / total) * 1000) / 10 : 0;
+  const inProgressPct = total > 0 ? Math.round((inProgress / total) * 1000) / 10 : 0;
+  const todoPct = total > 0 ? Math.max(0, Math.round((100 - donePct - inProgressPct) * 10) / 10) : 0;
+  const pendingPct = total > 0 ? Math.max(0, Math.round((100 - donePct) * 10) / 10) : 0;
+
+  return {
+    total,
+    completed,
+    inProgress,
+    todo,
+    pending: Math.max(0, total - completed),
+    donePct,
+    inProgressPct,
+    todoPct,
+    pendingPct
+  };
+}
+
 export const ClientDashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -127,46 +229,78 @@ export const ClientDashboardPage: React.FC = () => {
   const recentUpdates = data.recentUpdates || [];
   const recentTasks = data.recentTasks || [];
 
-  const totalMilestones = Number(kpi.totalMilestones || 0);
-  const completedMilestones = Number(kpi.completedMilestones || 0);
-  const inProgressMilestones = Number(kpi.inProgressMilestones || 0);
-  const todoMilestones = Number(
-    kpi.todoMilestones ?? Math.max(0, totalMilestones - completedMilestones - inProgressMilestones)
+  const projectAnalytics = projects.map((p: any) => ({
+    project: p,
+    ms: computeMilestoneBreakdown(p),
+    tl: computeTimelineFallback(p)
+  }));
+
+  const aggregatedMs = projectAnalytics.reduce(
+    (acc: { total: number; completed: number; inProgress: number; todo: number }, item: any) => ({
+      total: acc.total + item.ms.total,
+      completed: acc.completed + item.ms.completed,
+      inProgress: acc.inProgress + item.ms.inProgress,
+      todo: acc.todo + item.ms.todo
+    }),
+    { total: 0, completed: 0, inProgress: 0, todo: 0 }
   );
+
+  const totalMilestones =
+    aggregatedMs.total > 0 ? aggregatedMs.total : Number(kpi.totalMilestones || 0);
+  const completedMilestones =
+    aggregatedMs.total > 0 ? aggregatedMs.completed : Number(kpi.completedMilestones || 0);
+  const inProgressMilestones =
+    aggregatedMs.total > 0 ? aggregatedMs.inProgress : Number(kpi.inProgressMilestones || 0);
+  const todoMilestones =
+    aggregatedMs.total > 0
+      ? aggregatedMs.todo
+      : Number(
+          kpi.todoMilestones ?? Math.max(0, totalMilestones - completedMilestones - inProgressMilestones)
+        );
   const pendingMilestones = Math.max(0, totalMilestones - completedMilestones);
   const milestoneDonePct =
-    kpi.milestoneCompletionPercent !== undefined
-      ? Number(kpi.milestoneCompletionPercent)
-      : totalMilestones > 0
-        ? Math.round((completedMilestones / totalMilestones) * 1000) / 10
-        : 0;
+    totalMilestones > 0 ? Math.round((completedMilestones / totalMilestones) * 1000) / 10 : 0;
+  const milestoneInProgressPct =
+    totalMilestones > 0 ? Math.round((inProgressMilestones / totalMilestones) * 1000) / 10 : 0;
+  const milestoneTodoPct =
+    totalMilestones > 0
+      ? Math.max(0, Math.round((100 - milestoneDonePct - milestoneInProgressPct) * 10) / 10)
+      : 0;
   const milestonePendingPct =
-    kpi.milestonePendingPercent !== undefined
-      ? Number(kpi.milestonePendingPercent)
-      : totalMilestones > 0
-        ? Math.round((100 - milestoneDonePct) * 10) / 10
-        : 0;
+    totalMilestones > 0 ? Math.max(0, Math.round((100 - milestoneDonePct) * 10) / 10) : 0;
 
   const pieData =
     totalMilestones > 0
       ? [
           { name: 'Completed', value: completedMilestones, color: '#10b981' },
           { name: 'In Progress', value: inProgressMilestones, color: '#3b82f6' },
-          { name: 'Pending (To Do)', value: todoMilestones, color: '#f59e0b' }
+          { name: 'To Do', value: todoMilestones, color: '#f59e0b' }
         ].filter((d) => d.value > 0)
       : [{ name: 'No Milestones', value: 1, color: '#e2e8f0' }];
 
-  const projectBarData = projects.slice(0, 6).map((p: any) => ({
-    code: p.code || p.name,
-    name: p.name,
-    Completed: Number(p.milestoneProgressPercent ?? 0),
-    Pending:
-      Number(p.milestonesCount || 0) > 0
-        ? Math.round((100 - Number(p.milestoneProgressPercent ?? 0)) * 10) / 10
-        : 0
+  const projectBarData = projectAnalytics.slice(0, 6).map(({ project, ms }: any) => ({
+    code: project.code || project.name,
+    name: project.name,
+    Completed: ms.donePct,
+    'In Progress': ms.inProgressPct,
+    'To Do': ms.todoPct
   }));
 
-  const nearestDelivery = kpi.nearestDelivery;
+  const fallbackNearest = projectAnalytics
+    .filter(({ project, tl }: any) => tl.remainingDays !== null && project.status !== 'COMPLETED')
+    .sort((a: any, b: any) => (a.tl.remainingDays ?? 99999) - (b.tl.remainingDays ?? 99999))[0];
+
+  const nearestDelivery =
+    kpi.nearestDelivery ||
+    (fallbackNearest
+      ? {
+          projectId: fallbackNearest.project.id,
+          projectCode: fallbackNearest.project.code,
+          projectName: fallbackNearest.project.name,
+          expectedEndDate: fallbackNearest.project.expectedEndDate,
+          ...fallbackNearest.tl
+        }
+      : null);
   const nearestPill = nearestDelivery
     ? formatDeliveryPill(nearestDelivery.remainingDays, nearestDelivery.deliveryState)
     : null;
@@ -267,12 +401,15 @@ export const ClientDashboardPage: React.FC = () => {
                 Completed % vs Pending % across your project milestones
               </p>
             </div>
-            <div className="flex items-center gap-2 text-[11px] font-semibold">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
               <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200">
                 {milestoneDonePct}% Done
               </span>
+              <span className="px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-200">
+                {milestoneInProgressPct}% In Progress
+              </span>
               <span className="px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200">
-                {milestonePendingPct}% Pending
+                {milestoneTodoPct}% To Do
               </span>
             </div>
           </div>
@@ -363,7 +500,8 @@ export const ClientDashboardPage: React.FC = () => {
                           contentStyle={{ fontSize: '11px', borderRadius: 0 }}
                         />
                         <Bar dataKey="Completed" stackId="a" fill="#10b981" barSize={14} />
-                        <Bar dataKey="Pending" stackId="a" fill="#f59e0b" barSize={14} />
+                        <Bar dataKey="In Progress" stackId="a" fill="#3b82f6" barSize={14} />
+                        <Bar dataKey="To Do" stackId="a" fill="#f59e0b" barSize={14} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -526,13 +664,8 @@ export const ClientDashboardPage: React.FC = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {projects.map((p: any) => {
-              const deliveryPill = formatDeliveryPill(p.remainingDays, p.deliveryState);
-              const msPct = Number(p.milestoneProgressPercent ?? 0);
-              const msPendingPct =
-                Number(p.milestonesCount || 0) > 0
-                  ? Math.round((100 - msPct) * 10) / 10
-                  : 0;
+            {projectAnalytics.map(({ project: p, ms, tl }: any) => {
+              const deliveryPill = formatDeliveryPill(tl.remainingDays, tl.deliveryState);
 
               return (
                 <div
@@ -561,19 +694,47 @@ export const ClientDashboardPage: React.FC = () => {
 
                   {/* Milestone Progress Bar */}
                   <div className="p-2.5 bg-slate-50 border border-slate-200 space-y-1.5 text-[11px]">
-                    <div className="flex items-center justify-between font-semibold">
+                    <div className="flex flex-wrap items-center justify-between gap-1 font-semibold">
                       <span className="text-slate-700">
-                        Milestones Progress ({p.completedMilestonesCount}/{p.milestonesCount})
+                        Milestones ({ms.completed}/{ms.total})
                       </span>
-                      <span className="text-emerald-700">
-                        {msPct}% Done <span className="text-slate-400 font-normal">• {msPendingPct}% Pending</span>
+                      <span className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                        <span className="text-emerald-700">{ms.donePct}% Done</span>
+                        <span className="text-slate-300">•</span>
+                        <span className="text-blue-700">{ms.inProgressPct}% In Progress</span>
+                        <span className="text-slate-300">•</span>
+                        <span className="text-amber-700">{ms.todoPct}% To Do</span>
                       </span>
                     </div>
-                    <div className="w-full h-2 bg-amber-100 overflow-hidden">
-                      <div
-                        className="h-full bg-emerald-600 transition-all"
-                        style={{ width: `${Math.min(100, Math.max(0, msPct))}%` }}
-                      />
+                    <div className="w-full h-2.5 bg-amber-100 overflow-hidden flex">
+                      {ms.donePct > 0 && (
+                        <div
+                          className="h-full bg-emerald-600 transition-all"
+                          style={{ width: `${Math.min(100, Math.max(0, ms.donePct))}%` }}
+                          title={`Completed: ${ms.completed} (${ms.donePct}%)`}
+                        />
+                      )}
+                      {ms.inProgressPct > 0 && (
+                        <div
+                          className="h-full bg-blue-500 transition-all"
+                          style={{ width: `${Math.min(100, Math.max(0, ms.inProgressPct))}%` }}
+                          title={`In Progress: ${ms.inProgress} (${ms.inProgressPct}%)`}
+                        />
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-[10px] text-slate-600">
+                      <span className="flex items-center gap-1">
+                        <span className="w-2 h-2 bg-emerald-600 inline-block" />
+                        {ms.completed} Completed
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span className="w-2 h-2 bg-blue-500 inline-block" />
+                        {ms.inProgress} In Progress
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span className="w-2 h-2 bg-amber-400 inline-block" />
+                        {ms.todo} Pending (To Do)
+                      </span>
                     </div>
                   </div>
 
@@ -585,23 +746,26 @@ export const ClientDashboardPage: React.FC = () => {
                           {p.startDate ? `Start: ${formatShortDate(p.startDate)}` : 'Active'}
                           {p.expectedEndDate ? ` → Due: ${formatShortDate(p.expectedEndDate)}` : ''}
                         </span>
-                        {p.totalDays !== null && p.totalDays !== undefined && (
+                        {tl.totalDays !== null && (
                           <span className="font-semibold text-slate-800">
-                            {p.elapsedDays ?? 0} / {p.totalDays} Days Elapsed
+                            {tl.elapsedDays ?? 0} / {tl.totalDays} Days Elapsed
+                            {tl.remainingDays !== null && tl.remainingDays >= 0
+                              ? ` • ${tl.remainingDays} Left`
+                              : ''}
                           </span>
                         )}
                       </div>
-                      {p.totalDays !== null && p.totalDays !== undefined && (
+                      {tl.totalDays !== null && (
                         <div className="w-full h-1.5 bg-slate-200 overflow-hidden">
                           <div
                             className={`h-full transition-all ${
-                              p.deliveryState === 'OVERDUE'
+                              tl.deliveryState === 'OVERDUE'
                                 ? 'bg-rose-600'
-                                : p.deliveryState === 'DUE_SOON'
+                                : tl.deliveryState === 'DUE_SOON'
                                   ? 'bg-amber-500'
                                   : 'bg-blue-600'
                             }`}
-                            style={{ width: `${Math.min(100, Math.max(0, p.timeElapsedPercent ?? 0))}%` }}
+                            style={{ width: `${Math.min(100, Math.max(0, tl.timeElapsedPercent ?? 0))}%` }}
                           />
                         </div>
                       )}
