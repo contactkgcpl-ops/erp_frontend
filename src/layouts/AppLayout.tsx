@@ -22,6 +22,7 @@ import {
   CheckSquare,
   CalendarClock,
   FolderKanban,
+  HardDrive,
   CheckCheck
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -150,7 +151,8 @@ export const AppLayout: React.FC = () => {
   const clientNavItems: NavItem[] = [
     { name: 'Dashboard', path: '/client/dashboard', icon: LayoutDashboard },
     { name: 'My Projects', path: '/client/projects', icon: FolderKanban },
-    { name: 'My Tasks', path: '/tasks', icon: CheckSquare }
+    { name: 'My Tasks', path: '/tasks', icon: CheckSquare },
+    { name: 'Document Locker', path: '/client/documents', icon: HardDrive }
   ];
 
   const allNavItems: NavItem[] = [
@@ -208,6 +210,7 @@ export const AppLayout: React.FC = () => {
   // Derive current active menu name from location.pathname
   const getCurrentMenuName = () => {
     const path = location.pathname;
+    if (path.startsWith('/client/documents')) return 'Document Locker';
     if (path.startsWith('/client/projects')) return 'My Projects';
     if (path.startsWith('/client')) return 'Dashboard';
     if (path.startsWith('/projects')) return 'Client Projects';

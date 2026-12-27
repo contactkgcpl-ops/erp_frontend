@@ -141,6 +141,7 @@ export const UsersRolesPage: React.FC = () => {
     clientCompanyName: '',
     clientAddress: '',
     clientNotes: '',
+    clientDriveLink: '',
     createInitialProject: false,
     projectName: '',
     projectCode: '',
@@ -316,6 +317,7 @@ export const UsersRolesPage: React.FC = () => {
       clientCompanyName: '',
       clientAddress: '',
       clientNotes: '',
+      clientDriveLink: '',
       createInitialProject: false,
       projectName: '',
       projectCode: '',
@@ -343,6 +345,7 @@ export const UsersRolesPage: React.FC = () => {
       clientCompanyName: u.clientProfile?.companyName || '',
       clientAddress: u.clientProfile?.address || '',
       clientNotes: u.clientProfile?.notes || '',
+      clientDriveLink: u.clientProfile?.driveLink || '',
       createInitialProject: false,
       projectName: '',
       projectCode: '',
@@ -374,6 +377,7 @@ export const UsersRolesPage: React.FC = () => {
                 clientCompanyName: userForm.clientCompanyName.trim(),
                 clientAddress: userForm.clientAddress.trim(),
                 clientNotes: userForm.clientNotes.trim(),
+                clientDriveLink: userForm.clientDriveLink.trim(),
                 mustChangePassword: userForm.mustChangePassword
               }
             : {
@@ -408,6 +412,7 @@ export const UsersRolesPage: React.FC = () => {
                 clientCompanyName: userForm.clientCompanyName.trim(),
                 clientAddress: userForm.clientAddress.trim() || undefined,
                 clientNotes: userForm.clientNotes.trim() || undefined,
+                clientDriveLink: userForm.clientDriveLink.trim() || undefined,
                 ...(userForm.createInitialProject && userForm.projectName.trim()
                   ? {
                       project: {
@@ -967,7 +972,7 @@ export const UsersRolesPage: React.FC = () => {
                                 {u.clientProfile?.projectsCount === 1 ? '' : 's'})
                               </span>
                               {u.clientId && (
-                                <div>
+                                <div className="flex flex-wrap items-center gap-2">
                                   <button
                                     onClick={() => navigate(`/projects?clientId=${u.clientId}`)}
                                     className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-700 hover:underline"
@@ -975,6 +980,16 @@ export const UsersRolesPage: React.FC = () => {
                                     <FolderKanban className="w-3 h-3" />
                                     <span>Manage Projects</span>
                                   </button>
+                                  {u.clientProfile?.driveLink && (
+                                    <a
+                                      href={u.clientProfile.driveLink}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 hover:underline"
+                                    >
+                                      <span>Drive Linked ↗</span>
+                                    </a>
+                                  )}
                                 </div>
                               )}
                             </div>
@@ -1302,6 +1317,23 @@ export const UsersRolesPage: React.FC = () => {
                         className="w-full p-2 border border-teal-200 bg-white text-xs focus:outline-none focus:border-teal-600"
                       />
                     </div>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-teal-900 mb-1">
+                      Google Drive Folder Link <span className="font-normal text-teal-700">(Document Locker)</span>
+                    </label>
+                    <input
+                      type="url"
+                      value={userForm.clientDriveLink}
+                      onChange={(e) =>
+                        setUserForm({ ...userForm, clientDriveLink: e.target.value })
+                      }
+                      placeholder="https://drive.google.com/drive/folders/..."
+                      className="w-full p-2 border border-teal-200 bg-white text-xs focus:outline-none focus:border-teal-600"
+                    />
+                    <p className="text-[10px] text-teal-700 mt-1">
+                      Share folder as &ldquo;Anyone with the link → Viewer&rdquo; so all files display in Client&apos;s Document Locker.
+                    </p>
                   </div>
                 </div>
               )}
