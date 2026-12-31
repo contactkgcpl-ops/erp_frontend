@@ -145,6 +145,8 @@ export const App: React.FC = () => {
               <Route path="suppliers" element={<StaffOnlyRoute><Navigate to="/purchase/vendors" replace /></StaffOnlyRoute>} />
               <Route path="inventory" element={<StaffOnlyRoute><PermissionRoute module="INVENTORY"><InventoryPage /></PermissionRoute></StaffOnlyRoute>} />
               <Route path="inventory/:tab" element={<StaffOnlyRoute><PermissionRoute module="INVENTORY"><InventoryPage /></PermissionRoute></StaffOnlyRoute>} />
+              <Route path="inventory/:tab/:productId" element={<StaffOnlyRoute><PermissionRoute module="INVENTORY"><InventoryPage /></PermissionRoute></StaffOnlyRoute>} />
+              <Route path="inventory/:tab/:productId/:mode" element={<StaffOnlyRoute><PermissionRoute module="INVENTORY"><InventoryPage /></PermissionRoute></StaffOnlyRoute>} />
               <Route path="expenses" element={<StaffOnlyRoute><PermissionRoute module="FINANCE"><ExpensesPage /></PermissionRoute></StaffOnlyRoute>} />
               <Route path="users-roles" element={<StaffOnlyRoute><PermissionRoute module="SETTINGS"><UsersRolesPage /></PermissionRoute></StaffOnlyRoute>} />
               <Route path="users-roles/roles" element={<StaffOnlyRoute><PermissionRoute module="SETTINGS"><UsersRolesPage /></PermissionRoute></StaffOnlyRoute>} />
