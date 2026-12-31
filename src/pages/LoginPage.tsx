@@ -159,6 +159,8 @@ export const LoginPage: React.FC = () => {
         website: companyForm.website.trim() || undefined,
         logoUrl: companyForm.logoUrl || undefined
       });
+
+      console.log('Setup Company Response:', res.data);
       if (res.data?.success) {
         const saved = res.data.data;
         const savedInfo: SetupCompanyInfo = {
