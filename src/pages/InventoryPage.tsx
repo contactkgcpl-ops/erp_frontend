@@ -172,11 +172,8 @@ export const InventoryPage: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-sm font-black tracking-tight text-slate-900">Inventory & Product Master</h1>
-              <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-300">
-                Awaiting API Integration
-              </span>
+             
             </div>
-            <p className="text-[11px] text-slate-500">Salvin CRM BRD v1.0 · Ready for /api/v1/inventory backend integration</p>
           </div>
         </div>
 
